@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:my_fitness/core/platform/web_support.dart';
+
 /// 应用开着时，组间休息 / 动作计时结束「叮」一声。退到后台 / 熄屏时由带铃声的定时通知来响。
 /// 抽成接口是为了测试里换成假的。
 abstract class RestBell {
@@ -37,4 +39,13 @@ class MethodChannelRestBell implements RestBell {
   }
 }
 
-final restBellProvider = Provider<RestBell>((ref) => MethodChannelRestBell());
+/// 网页版：用浏览器的 Web Audio 在页面开着时「叮」一声。
+class WebRestBell implements RestBell {
+  @override
+  bool get ringsInApp => true;
+
+  @override
+  Future<void> ring() => playWebBeep();
+}
+
+final restBellProvider = Provider<RestBell>((ref) => kIsWeb ? WebRestBell() : MethodChannelRestBell());

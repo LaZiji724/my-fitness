@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +8,7 @@ import 'package:my_fitness/core/widgets/app_ui.dart';
 import 'package:my_fitness/core/widgets/avatar_view.dart';
 import 'package:my_fitness/core/widgets/press_scale.dart';
 import 'package:my_fitness/core/notifications/keep_alive.dart';
+import 'package:my_fitness/core/platform/web_support.dart';
 import 'package:my_fitness/features/auth/auth_providers.dart';
 import 'package:my_fitness/features/profile/avatar_edit_sheet.dart';
 import 'package:my_fitness/features/sync/backup_actions.dart';
@@ -283,9 +285,9 @@ class _SyncSection extends ConsumerWidget {
           const HairDivider(indent: 56),
           row(
             AppIcons.update,
-            '检查更新',
-            '当前版本 ${ref.watch(currentVersionProvider).value ?? ''}',
-            () => checkForUpdateManually(context, ref),
+            kIsWeb ? '刷新到最新版' : '检查更新',
+            kIsWeb ? '随手机版同步更新，刷新页面即可（当前 ${ref.watch(currentVersionProvider).value ?? ''}）' : '当前版本 ${ref.watch(currentVersionProvider).value ?? ''}',
+            kIsWeb ? reloadPage : () => checkForUpdateManually(context, ref),
           ),
         ],
       ),

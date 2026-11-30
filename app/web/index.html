@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <!-- 部署到 GitHub Pages 时，构建命令会把下面的 base href 换成 /仓库名/ -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="我的健身：训练记录、计划、统计与好友，与手机版数据完全同步。">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F4F3F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)">
+
+  <!-- iOS 添加到主屏幕后像 App 一样全屏打开 -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="我的健身">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>我的健身</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body { margin: 0; height: 100%; background: #E7E4DE; }
+    @media (prefers-color-scheme: dark) { html, body { background: #050506; } }
+    /* 页面加载时的占位：居中一个转圈 */
+    #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; font: 600 15px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #6B6862; }
+    #boot i { width: 30px; height: 30px; border: 3px solid rgba(255,90,31,.25); border-top-color: #FF5A1F;
+      border-radius: 50%; animation: spin .8s linear infinite; }
+    @media (prefers-color-scheme: dark) { #boot { color: #9B9892; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="boot"><i></i><span>我的健身 加载中…</span></div>
+  <script>
+    // 第一帧画出来后，去掉加载占位
+    window.addEventListener("flutter-first-frame", function () {
+      var b = document.getElementById("boot");
+      if (b) b.remove();
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

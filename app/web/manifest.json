@@ -1,0 +1,37 @@
+{
+  "name": "我的健身",
+  "short_name": "我的健身",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F4F3F0",
+  "theme_color": "#F4F3F0",
+  "description": "训练记录、计划、统计与好友，与手机版数据同步",
+  "orientation": "portrait",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/Icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/Icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "lang": "zh-CN",
+  "scope": "./"
+}

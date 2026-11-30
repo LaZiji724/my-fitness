@@ -27,3 +27,8 @@ tools/warmup/__pycache__/
 
 # 编辑器（IntelliJ / Android Studio）本地配置
 .idea/
+
+# 网页版构建时生成的文件（见 app/tool/build_web_assets.sh）
+app/web/drift_worker.js
+app/web/drift_worker.js.*
+app/web/sqlite3.wasm

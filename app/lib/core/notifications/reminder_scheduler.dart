@@ -33,6 +33,29 @@ abstract class ReminderScheduler {
 const int kSetTimerReminderId = 1001;
 const int kRestReminderId = 1002;
 
+/// 网页版：浏览器标签页退到后台后没法可靠地定时弹系统通知，所以不登记提醒
+/// （页面开着时界面里自己有读秒，休息结束会「叮」一声）。
+class WebReminderScheduler implements ReminderScheduler {
+  @override
+  Future<bool> requestPermission() async => true; // 不需要权限，也就不显示「去开通知」的提示
+
+  @override
+  Future<String?> schedule({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+    bool bell = false,
+  }) async =>
+      null;
+
+  @override
+  Future<void> cancel(int id) async {}
+
+  @override
+  Future<void> cancelAll() async {}
+}
+
 /// 基于 flutter_local_notifications 的实现。
 /// 所有调用都吞掉异常：提醒是锦上添花，失败不能影响训练记录。
 class LocalNotificationScheduler implements ReminderScheduler {
@@ -202,7 +225,7 @@ class LocalNotificationScheduler implements ReminderScheduler {
 }
 
 final reminderSchedulerProvider =
-    Provider<ReminderScheduler>((ref) => LocalNotificationScheduler());
+    Provider<ReminderScheduler>((ref) => kIsWeb ? WebReminderScheduler() : LocalNotificationScheduler());
 
 /// 通知权限状态：null=还没问过，true=已允许，false=被拒绝。
 class ReminderPermissionNotifier extends Notifier<bool?> {

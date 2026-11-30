@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:my_fitness/core/platform/web_support.dart';
 import 'package:my_fitness/features/plan/plan_widgets.dart';
 import 'package:my_fitness/features/sync/sync_providers.dart';
 
@@ -18,6 +20,14 @@ Future<void> exportBackup(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     final data = await ref.read(syncServiceProvider).exportAll();
+    if (kIsWeb) {
+      // 网页版：直接让浏览器下载这个文件
+      await downloadTextFile(backupFileName(DateTime.now()), const JsonEncoder.withIndent('  ').convert(data));
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('备份文件已下载')));
+      return;
+    }
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/${backupFileName(DateTime.now())}');
     await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));

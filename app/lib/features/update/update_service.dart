@@ -457,6 +457,7 @@ final apkInstallerProvider = Provider<ApkInstaller>((ref) => ChannelApkInstaller
 final currentVersionProvider = FutureProvider<String>((ref) async => (await PackageInfo.fromPlatform()).version);
 
 /// 是否启动时自动检查更新（测试里关掉，免得去连网）。
-final autoUpdateCheckProvider = Provider<bool>((ref) => !Platform.environment.containsKey('FLUTTER_TEST'));
+final autoUpdateCheckProvider =
+    Provider<bool>((ref) => !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')); // 网页版永远是最新部署的版本，不用检查
 
 bool get isIosPlatform => defaultTargetPlatform == TargetPlatform.iOS;
