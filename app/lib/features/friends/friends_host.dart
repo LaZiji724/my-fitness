@@ -140,7 +140,26 @@ class LocalChatNotifier implements ChatNotifier {
   }
 }
 
-final chatNotifierProvider = Provider<ChatNotifier>((ref) => LocalChatNotifier());
+/// 网页版：不发系统通知（页面开着时仍有顶部提示卡）。
+class WebChatNotifier implements ChatNotifier {
+  @override
+  Future<void> show({
+    required int id,
+    required String friendId,
+    required String title,
+    required String body,
+    String avatarKind = 'preset',
+    String avatarRef = 'avatar_01',
+  }) async {}
+
+  @override
+  Future<void> cancelAll() async {}
+
+  @override
+  Future<String?> launchedFromChat() async => null;
+}
+
+final chatNotifierProvider = Provider<ChatNotifier>((ref) => kIsWeb ? WebChatNotifier() : LocalChatNotifier());
 
 /// 新消息提醒的总开关，包在整个应用外面：
 /// 前台时顶部滑下来一张提示卡（点一下进入聊天）；退到后台时发系统通知。
@@ -252,7 +271,7 @@ class _FriendsHostState extends ConsumerState<FriendsHost> with WidgetsBindingOb
   }
 
   Future<void> _askNotificationOnce() async {
-    if (_notificationAsked) return;
+    if (_notificationAsked || kIsWeb) return;
     _notificationAsked = true;
     try {
       final plugin = FlutterLocalNotificationsPlugin();

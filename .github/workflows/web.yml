@@ -1,0 +1,102 @@
+# 网页版：在 GitHub 云端把同一份代码编译成网页，并部署到 GitHub Pages（https://<用户名>.github.io/<仓库名>/）。
+# 网页版和手机版用同一个 Supabase 账号与数据，功能一致；发版（release 工作流发布时）会自动一起更新。
+# 单独手动运行：Actions → web → Run workflow，勾选 deploy 才会真正更新网页，不勾只试编译。
+# 首次使用需要在仓库 Settings → Pages → Build and deployment → Source 选「GitHub Actions」（只需做一次）。
+# 需要的 Secret 与手机版相同：SUPABASE_URL、SUPABASE_ANON_KEY（公开的 anon / publishable key，不是 service key）。
+name: web
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 编译后部署到 GitHub Pages（更新线上网页）
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      deploy:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 同一时间只部署一次，后来的排队（不取消已经在部署的）
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          cache: true
+
+      - name: 写入 Supabase 配置
+        working-directory: app
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::仓库还没有配置 SUPABASE_URL / SUPABASE_ANON_KEY 两个 Secret"; exit 1
+          fi
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s","AUTH_EMAIL_DOMAIN":"myfit.app"}' "$URL" "$KEY" > env.json
+
+      - name: 依赖
+        working-directory: app
+        run: flutter pub get
+
+      - name: 准备网页版数据库文件（drift_worker.js、sqlite3.wasm）
+        working-directory: app
+        run: ./tool/build_web_assets.sh
+
+      - name: 编译网页
+        working-directory: app
+        run: |
+          # Pages 网址是 /<仓库名>/，base-href 必须与之对应
+          flutter build web --release \
+            --base-href "/${GITHUB_REPOSITORY#*/}/" \
+            --dart-define-from-file=env.json
+          rm -f env.json
+
+      - name: 检查产物
+        working-directory: app/build/web
+        run: |
+          for f in index.html main.dart.js flutter_bootstrap.js sqlite3.wasm drift_worker.js; do
+            test -s "$f" || { echo "::error::网页产物缺少 $f"; exit 1; }
+          done
+          # 防止把 service key 之类的密钥编进网页：只允许出现 publishable / anon key
+          if grep -rqE 'sb_secret_[A-Za-z0-9_-]{16,}|service_role' . --include='*.js'; then
+            echo "::error::网页产物里出现了不该有的密钥字样，已停止"; exit 1
+          fi
+          # 部署到非根路径后刷新/直达任意地址都回到首页（网页版用 # 路由，这里只是兜底）
+          cp index.html 404.html
+          touch .nojekyll
+          du -sh .
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/web
+
+  deploy:
+    needs: build
+    if: ${{ inputs.deploy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

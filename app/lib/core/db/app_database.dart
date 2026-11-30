@@ -162,7 +162,15 @@ class SyncStates extends Table {
   SyncStates,
 ])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(name: 'my_fitness'));
+  AppDatabase()
+      : super(driftDatabase(
+          name: 'my_fitness',
+          // 网页版：数据存在浏览器里（IndexedDB），需要 web/ 下的 sqlite3.wasm 与 drift_worker.js
+          web: DriftWebOptions(
+            sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+            driftWorker: Uri.parse('drift_worker.js'),
+          ),
+        ));
 
   /// 测试用：传入内存数据库。
   AppDatabase.forTesting(super.executor);

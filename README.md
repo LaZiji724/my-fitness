@@ -61,7 +61,7 @@ flutter build apk --release --dart-define-from-file=env.json
 1. 把 `app/pubspec.yaml` 的 `version:` 加一（如 `3.2.2+28` → `3.3.0+29`），在 `.github/release-notes/<版本号>.md` 写更新说明。
 2. GitHub 仓库 → Actions → **release** → Run workflow，勾选 publish。
 3. 流程会：把 `supabase/migrations/` 里还没执行的 SQL 自动执行到云端 → 同时打安卓 APK 和苹果 IPA（都会先跑检查和测试）
-   → 两个包放进同一个 Release（tag `v<版本号>`）→ 同步到备用下载源。任何一步失败都不会发布。
+   → 两个包放进同一个 Release（tag `v<版本号>`）→ 同步到备用下载源，同时更新网页版（见下）。任何一步失败都不会发布。
 
 需要的仓库 Secret（Settings → Secrets and variables → Actions）：
 
@@ -74,6 +74,21 @@ flutter build apk --release --dart-define-from-file=env.json
 
 只想试打包不发布：不勾 publish，或单独运行 android-apk / ios-ipa，安装包在那次运行的 Artifacts 里。
 每次开 PR 或合并到 main，ci 工作流会自动跑 `dart analyze` 和 `flutter test`。
+
+## 网页版（GitHub Pages）
+
+同一份 Flutter 代码也编译成网页，部署在 `https://<用户名>.github.io/my-fitness/`，用同一个 Supabase 账号，数据与手机完全同步。
+
+- **自动更新**：`release.yml` 发布时会调用 `web.yml`，编译并部署到 GitHub Pages，和手机版同时更新；不发布（试打包）时只编译不部署。
+  也可以单独运行 Actions → **web**（勾 deploy 才会更新线上网页）。
+- **只需手动做一次**：仓库 Settings → Pages → Build and deployment → Source 选 **GitHub Actions**。
+- **本机数据库**：网页上 drift 用 WebAssembly 的 SQLite，数据存在浏览器 IndexedDB 里。需要 `app/web/sqlite3.wasm` 和 `app/web/drift_worker.js`，
+  由 `app/tool/build_web_assets.sh` 在 CI 里自动生成（不提交仓库）。本地调试网页：先在 `app/` 下跑一次这个脚本，再
+  `flutter run -d chrome --dart-define-from-file=env.json`。
+- **版面**：软件是竖屏设计，电脑 / iPad 上居中显示一条竖屏（500～560 宽），两边是配套底色（见 `lib/app/web_frame.dart`）；手机横屏时提示「请竖屏使用」。
+- **和手机版的差异**：没有应用内更新（刷新页面即最新）、没有系统通知 / 后台保活（页面开着时有顶部消息提示卡和计时「叮」声）、
+  导出备份是下载文件、不能后台接收消息。网页上数据存在浏览器里，清除浏览器数据会清掉本机缓存（登录后会重新从云端同步）。
+- Supabase 登录是用户名 + 密码，不走邮件 / 第三方跳转，所以不需要在 Supabase 的 URL 白名单里加 github.io；接口允许任意网页来源访问。
 
 ## 应用内更新
 

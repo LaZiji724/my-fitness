@@ -140,7 +140,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
                 const SizedBox(height: AppSpace.s8),
                 Center(
-                  child: Text('登录一次后，这台手机会一直保持登录',
+                  child: Text('登录一次后，这台设备会一直保持登录',
                       style: AppText.caption.copyWith(color: c.text3)),
                 ),
               ],

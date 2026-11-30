@@ -9,6 +9,7 @@
 #   2. 同时打安卓包（含检查、测试、签名指纹校验）和苹果包（含检查、测试），见 android.yml / ios.yml。
 #   3. 两个包都成功才发布 Release；同一个版本号重新发布时，会先删掉这个版本旧的 Release 和标签。
 #   4. 把两个包同步到 Supabase 备用下载源（需要 SUPABASE_SERVICE_KEY，没配置就跳过）。
+#   5. 同时更新网页版（GitHub Pages，见 web.yml；网址 https://<用户名>.github.io/<仓库名>/）。
 name: release
 
 on:
@@ -24,6 +25,7 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/android.yml"
       - ".github/workflows/ios.yml"
+      - ".github/workflows/web.yml"
 
 permissions:
   contents: read
@@ -105,6 +107,19 @@ jobs:
     if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/ios.yml
     secrets: inherit
+
+  # 网页版（GitHub Pages）：和手机版同一次发布一起更新；不发布时只试编译，不部署
+  web:
+    needs: [prepare, android, ios]
+    if: ${{ !failure() && !cancelled() }}
+    uses: ./.github/workflows/web.yml
+    with:
+      deploy: ${{ needs.prepare.outputs.publish == 'true' }}
+    secrets: inherit
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
 
   publish:
     needs: [prepare, android, ios]
