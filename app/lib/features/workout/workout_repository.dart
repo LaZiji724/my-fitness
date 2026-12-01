@@ -85,6 +85,10 @@ class WorkoutRepository {
   static String dateKey(DateTime t) =>
       '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
+  /// 这天的训练还能不能继续：只有今天和昨天的可以，更早的不行。
+  static bool canResumeDate(String localDate, DateTime now) =>
+      localDate == dateKey(now) || localDate == dateKey(DateTime(now.year, now.month, now.day - 1));
+
   // ---------------------------------------------------------------- 开始 / 恢复
 
   /// 当前进行中的训练（没有结束时间）。App 被杀掉后重新打开仍能恢复。
@@ -548,11 +552,12 @@ class WorkoutRepository {
     );
   }
 
-  /// 同一天内继续一次已经结束的训练：之前的动作、组数全部保留，计时接着走。
+  /// 继续一次已经结束的训练：之前的动作、组数全部保留，计时接着走。
   ///
   /// 中间停掉的时间不计入时长：把开始时刻往后挪到「现在 − 已练时长」，
   /// 这样「现在 − 开始时刻」正好等于已练时长，也不需要改云端表结构。
-  /// 只有今天开始的训练能继续；已经有进行中的训练时返回 null。
+  /// 只有今天和昨天的训练能继续，更早的不行；已经有进行中的训练时返回 null。
+  /// 训练归属的日期（localDate）不会变：在今天继续昨天的训练，日历和统计里仍算昨天。
   Future<Workout?> resumeWorkout(String workoutId) async {
     if (await activeWorkout() != null) return null;
     final w = await (_db.select(_db.workouts)
@@ -563,7 +568,7 @@ class WorkoutRepository {
               t.userId.equals(_userId())))
         .getSingleOrNull();
     final t = _now();
-    if (w == null || w.localDate != dateKey(t)) return null;
+    if (w == null || !canResumeDate(w.localDate, t)) return null;
     final worked = w.endedAt!.difference(w.startedAt);
     await (_db.update(_db.workouts)..where((x) => x.id.equals(workoutId))).write(WorkoutsCompanion(
       startedAt: Value(t.subtract(worked.isNegative ? Duration.zero : worked)),
