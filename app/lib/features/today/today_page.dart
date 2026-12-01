@@ -49,7 +49,7 @@ class TodayPage extends ConsumerWidget {
     if (context.mounted) context.push('/workout');
   }
 
-  /// 同一天内继续一次已经结束的训练：之前的动作和组数都保留，计时接着走。
+  /// 继续一次今天或昨天结束的训练：之前的动作和组数都保留，计时接着走（训练仍算在原来那天）。
   Future<void> _resume(BuildContext context, WidgetRef ref, String workoutId) async {
     final w = await ref.read(workoutRepositoryProvider).resumeWorkout(workoutId);
     if (w == null) {
@@ -124,11 +124,14 @@ class TodayPage extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final completed = ref.watch(completedWorkoutsProvider).value ?? const <WorkoutView>[];
 
-    // 最近训练分成「今天」和「过去」：只有今天的才能继续
+    // 最近训练分成「今天」「昨天」和「过去」：只有今天和昨天的才能继续
     final todayKey = dateKeyOf(today);
+    final yesterdayKey = dateKeyOf(DateTime(today.year, today.month, today.day - 1));
     final todays = completed.where((w) => w.workout.localDate == todayKey).toList();
-    // 一组都没做的暂停训练只在「今天」里留个「继续」入口，不算进过去和本周统计
-    final past = completed.where((w) => w.workout.localDate != todayKey && w.hasCompleted).toList();
+    final yesterdays = completed.where((w) => w.workout.localDate == yesterdayKey).toList();
+    // 一组都没做的暂停训练只在「今天」「昨天」里留个「继续」入口，不算进过去和本周统计
+    final past =
+        completed.where((w) => w.workout.localDate != todayKey && w.workout.localDate != yesterdayKey && w.hasCompleted).toList();
 
     final weekStart = DateTime(today.year, today.month, today.day - 6);
     final recent = completed.where((w) => !w.workout.startedAt.isBefore(weekStart) && w.hasCompleted).toList();
@@ -402,8 +405,20 @@ class TodayPage extends ConsumerWidget {
                   ),
               ]),
             ],
-            if (past.isNotEmpty) ...[
+            if (yesterdays.isNotEmpty) ...[
               if (todays.isNotEmpty) const SizedBox(height: AppSpace.s12),
+              _GroupTitle(text: '昨天', count: yesterdays.length),
+              _RecentGroup(children: [
+                for (final w in yesterdays)
+                  _RecentRow(
+                    view: w,
+                    // 在今天继续昨天的训练，这次训练仍算在昨天
+                    onContinue: active == null ? () => _resume(context, ref, w.workout.id) : null,
+                  ),
+              ]),
+            ],
+            if (past.isNotEmpty) ...[
+              if (todays.isNotEmpty || yesterdays.isNotEmpty) const SizedBox(height: AppSpace.s12),
               const _GroupTitle(text: '过去'),
               _RecentGroup(children: [for (final w in past.take(3)) _RecentRow(view: w)]),
             ],
@@ -538,7 +553,7 @@ class _RecentRow extends StatelessWidget {
   const _RecentRow({required this.view, this.onContinue});
   final WorkoutView view;
 
-  /// 不为空时右侧显示小「继续」按钮（只有今天的训练才有）
+  /// 不为空时右侧显示小「继续」按钮（只有今天和昨天的训练才有）
   final VoidCallback? onContinue;
 
   @override

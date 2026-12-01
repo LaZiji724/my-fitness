@@ -159,8 +159,40 @@ void main() {
     final other = (await repo.activeWorkout())!;
     await repo.discardWorkout(other.id);
 
-    clock = clock.add(const Duration(days: 1));
-    expect(await repo.resumeWorkout(id), isNull); // 过了一天，进入「过去」
+    clock = clock.add(const Duration(days: 2));
+    expect(await repo.resumeWorkout(id), isNull); // 前天的训练，进入「过去」，不能继续
+  });
+
+  test('昨天的训练也能继续，继续后仍算在昨天；前天的不行', () async {
+    final view = await setup();
+    final id = view.workout.id;
+    await repo.finishWorkout(id);
+    final dayKey = (await repo.loadWorkout(id))!.workout.localDate;
+    expect(dayKey, '2026-11-08');
+
+    clock = DateTime(2026, 11, 9, 0, 30); // 第二天凌晨回来
+    final resumed = await repo.resumeWorkout(id);
+    expect(resumed, isNotNull);
+    expect(resumed!.localDate, dayKey); // 日期不变，仍是昨天
+    expect(clock.difference(resumed.startedAt), const Duration(minutes: 10));
+
+    // 在今天练完：日期仍是昨天，时长 10 + 5 分钟
+    clock = clock.add(const Duration(minutes: 5));
+    final s = await repo.finishWorkout(id);
+    expect(s!.duration, const Duration(minutes: 15));
+    expect((await repo.loadWorkout(id))!.workout.localDate, dayKey);
+
+    // 到了前天（再过一天），不能继续
+    clock = DateTime(2026, 11, 10, 8, 0);
+    expect(await repo.resumeWorkout(id), isNull);
+  });
+
+  test('canResumeDate：只认今天和昨天（跨月、跨年也对）', () {
+    final now = DateTime(2027, 1, 1, 9);
+    expect(WorkoutRepository.canResumeDate('2027-01-01', now), isTrue);
+    expect(WorkoutRepository.canResumeDate('2026-12-31', now), isTrue);
+    expect(WorkoutRepository.canResumeDate('2026-12-30', now), isFalse);
+    expect(WorkoutRepository.canResumeDate('2027-01-02', now), isFalse);
   });
 
   hostTests();

@@ -393,6 +393,37 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('首页最近训练：昨天的也有「继续」，更早的没有；继续后仍算在昨天', (tester) async {
+    await setViewport(tester);
+    Future<String> finished(WorkoutRepository repo) async {
+      final w = await repo.startWorkout();
+      final weId = await repo.addExercise(w.id, bench.id, defaultSets: 0);
+      final sid = await repo.addSet(weId);
+      await repo.updateSet(sid, weightKg: 60, reps: 8);
+      await repo.setCompleted(sid, true);
+      await repo.finishWorkout(w.id);
+      return w.id;
+    }
+
+    await finished(WorkoutRepository(db, userId: () => 'u1', now: () => DateTime(2026, 10, 30, 9)));
+    final yesterdayId = await finished(WorkoutRepository(db, userId: () => 'u1', now: () => DateTime(2026, 11, 1, 20)));
+
+    await tester.pumpWidget(host(const TodayPage()));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('过去'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('昨天'), findsOneWidget);
+    expect(find.text('过去'), findsOneWidget);
+    expect(find.text('继续'), findsOneWidget); // 前天以前的那次没有按钮
+
+    await tester.tap(find.text('继续'));
+    await tester.pumpAndSettle();
+    expect(find.text('训练页'), findsOneWidget);
+    final active = await workouts.activeWorkout();
+    expect(active?.id, yesterdayId);
+    expect(active?.localDate, '2026-11-01'); // 在今天继续，仍算在昨天
+    await unmount(tester);
+  });
+
   testWidgets('首页预览：改今天的组数只影响今天这次训练，模板和计划不变', (tester) async {
     await setViewport(tester);
     final (t, _) = await planToday();
