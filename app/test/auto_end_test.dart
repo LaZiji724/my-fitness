@@ -121,12 +121,19 @@ void main() {
     expect(await repo.resumeWorkout(w.id), isNotNull);
   });
 
-  test('手动结束照旧：没做的组会被清掉', () async {
+  test('手动结束：没做的组也留着，点「继续」后未完成的仍未完成', () async {
     final view = await setup(done: 1);
+    final before = view.unfinishedCount;
+    expect(before, greaterThan(0));
     final s = await repo.finishWorkout(view.workout.id);
     expect(s!.paused, isFalse);
     final saved = (await repo.loadWorkout(view.workout.id))!;
-    expect(saved.unfinishedCount, 0);
+    expect(saved.unfinishedCount, before);
+    expect(saved.exercises.expand((b) => b.sets).where((x) => x.completed).length, 1);
+    await repo.resumeWorkout(view.workout.id);
+    final again = (await repo.loadWorkout(view.workout.id))!;
+    expect(again.unfinishedCount, before);
+    expect(again.exercises.expand((b) => b.sets).where((x) => x.completed).length, 1);
   });
 
   test('同一天继续训练：动作和组保留，计时接着走，不含中间停掉的时间', () async {

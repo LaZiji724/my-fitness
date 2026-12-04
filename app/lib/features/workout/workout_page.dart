@@ -80,7 +80,7 @@ class _WorkoutBody extends ConsumerWidget {
         message: done == 0
             ? '现在结束，这次训练不会被保存。'
             : incomplete > 0
-                ? '还有 $incomplete 组没完成，结束后会被丢弃。'
+                ? '还有 $incomplete 组没完成，会先留着，之后点「继续」可以接着练。'
                 : '已完成全部 $done 组。',
         actions: [
           AppDialogAction('继续练', onPressed: () => Navigator.pop(ctx)),
