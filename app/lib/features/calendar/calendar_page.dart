@@ -63,7 +63,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
     Set<BodyPart> partsOf(List<WorkoutView> ws) => {
           for (final w in ws)
-            for (final b in w.exercises)
+            for (final b in w.exercises.where((b) => b.sets.any((s) => s.completed)))
               if (byId[b.exercise.exerciseId] != null) byId[b.exercise.exerciseId]!.bodyPart,
         };
 
@@ -439,7 +439,7 @@ class _WorkoutCard extends StatelessWidget {
           const SizedBox(height: AppSpace.s16),
           const HairDivider(),
           const SizedBox(height: AppSpace.s8),
-          for (final b in view.exercises) _ExerciseLine(block: b, exercise: byId[b.exercise.exerciseId]),
+          for (final b in view.exercises.where((b) => b.sets.any((s) => s.completed))) _ExerciseLine(block: b, exercise: byId[b.exercise.exerciseId]),
         ],
       ),
     );

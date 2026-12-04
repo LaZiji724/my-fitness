@@ -32,7 +32,7 @@ class WorkoutView {
   /// 至少完成了一组（热身组也算）。一组都没做的暂停训练不进统计和日历。
   bool get hasCompleted => exercises.any((b) => b.sets.any((s) => s.completed));
 
-  /// 还没做的组数。手动结束会清掉没做的组，所以已结束的训练里还有没做的组，就是被自动暂停的。
+  /// 还没做的组数（结束或自动暂停后都会保留，继续训练时接着做）。
   int get unfinishedCount => exercises.fold(0, (n, b) => n + b.sets.where((s) => !s.completed).length);
 }
 
@@ -528,17 +528,9 @@ class WorkoutRepository {
       return null;
     }
 
-    await _db.transaction(() async {
-      for (final b in view.exercises) {
-        final keep = b.sets.where((s) => s.completed).toList();
-        for (final s in b.sets.where((s) => !s.completed)) {
-          await removeSet(s.id);
-        }
-        if (keep.isEmpty) await removeExercise(b.exercise.id);
-      }
-      await (_db.update(_db.workouts)..where((w) => w.id.equals(workoutId))).write(
-          WorkoutsCompanion(endedAt: Value(end), updatedAt: Value(t), dirty: const Value(true)));
-    });
+    // 没做完的动作和组都留着（统计、日历只算已完成的组），以后点「继续」能原样接着练。
+    await (_db.update(_db.workouts)..where((w) => w.id.equals(workoutId))).write(
+        WorkoutsCompanion(endedAt: Value(end), updatedAt: Value(t), dirty: const Value(true)));
 
     final done = (await loadWorkout(workoutId))!;
     return WorkoutSummary(
@@ -546,7 +538,7 @@ class WorkoutRepository {
       duration: end.difference(done.workout.startedAt),
       volume: done.volume,
       setCount: done.setCount,
-      exerciseCount: done.exercises.length,
+      exerciseCount: done.exercises.where((b) => b.sets.any((s) => s.completed)).length,
       prs: prs,
       auto: auto,
     );

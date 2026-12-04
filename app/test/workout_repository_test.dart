@@ -59,7 +59,7 @@ void main() {
     expect(view.exercises.single.sets.last.setIndex, 1); // 被删掉的第 2、3 组不占序号
   });
 
-  test('完成训练：统计容量/组数，只保留已完成的组', () async {
+  test('完成训练：只统计已完成的组，没做的组留着', () async {
     final w = await repo.startWorkout();
     final weId = await repo.addExercise(w.id, bench, defaultSets: 0);
     final s1 = await repo.addSet(weId);
@@ -78,7 +78,8 @@ void main() {
     expect(summary.duration, const Duration(minutes: 50));
     expect(await repo.activeWorkout(), isNull);
     final done = (await repo.loadWorkout(w.id))!;
-    expect(done.exercises.single.sets.length, 2);
+    expect(done.exercises.single.sets.length, 3); // 没做的组也留着，继续训练时接着练
+    expect(done.exercises.single.sets.where((s) => s.completed).length, 2);
     expect(done.workout.endedAt, isNotNull);
   });
 

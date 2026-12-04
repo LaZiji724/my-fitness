@@ -584,8 +584,8 @@ class _RecentRow extends StatelessWidget {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body.copyWith(color: c.text, fontWeight: FontWeight.w600)),
                 Text(
                     metaLine([
-                      // 自动暂停的训练还留着没做的组，今天可以接着练
-                      if (onContinue != null && view.unfinishedCount > 0) '已暂停，还剩 ${view.unfinishedCount} 组',
+                      // 结束或暂停的训练都留着没做的组，可以接着练
+                      if (onContinue != null && view.unfinishedCount > 0) '还剩 ${view.unfinishedCount} 组',
                       '$minutes 分钟',
                       formatVolume(view.volume),
                       '${view.setCount} 组',
