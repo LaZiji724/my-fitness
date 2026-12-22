@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:my_fitness/app/day_change_host.dart';
 import 'package:my_fitness/app/router.dart';
 import 'package:my_fitness/app/setup_required_page.dart';
 import 'package:my_fitness/app/web_frame.dart';
@@ -55,6 +56,7 @@ class MyFitnessApp extends ConsumerWidget {
     );
     // 计时结束的系统通知提醒（只在退到后台/熄屏时才弹）
     // 忘记点「结束」时自动收尾（无界面，悄悄生效）
-    return AutoEndHost(child: ReminderHost(child: router));
+    // 过了零点或隔天切回来时，把「今天」换成新的一天
+    return DayChangeHost(child: AutoEndHost(child: ReminderHost(child: router)));
   }
 }

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import 'package:my_fitness/core/db/app_database.dart';
 import 'package:my_fitness/features/exercises/exercise.dart';
 import 'package:my_fitness/features/workout/workout_math.dart';
+import 'package:my_fitness/features/workout/workout_owner.dart';
 
 /// 一个动作及其所有组。
 class ExerciseBlock {
@@ -82,12 +83,21 @@ class WorkoutRepository {
   final DateTime Function() _now;
   static const _uuid = Uuid();
 
+  /// 云端能存的最大重量；手滑多按了几个 0 时按它截断，免得这一组传不上去。
+  static const double maxWeightKg = 99999.99;
+
   static String dateKey(DateTime t) =>
       '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
   /// 这天的训练还能不能继续：只有今天和昨天的可以，更早的不行。
   static bool canResumeDate(String localDate, DateTime now) =>
       localDate == dateKey(now) || localDate == dateKey(DateTime(now.year, now.month, now.day - 1));
+
+  /// 这台设备刚动过正在进行的训练：记下来，只有它负责长时间没操作时的自动暂停。
+  Future<void> _claim() => WorkoutOwner.claim(_db, _userId());
+
+  /// 正在进行的这次训练是不是由这台设备在练。
+  Future<bool> ownsWorkout(String workoutId) => WorkoutOwner.owns(_db, _userId(), workoutId);
 
   // ---------------------------------------------------------------- 开始 / 恢复
 
@@ -99,25 +109,28 @@ class WorkoutRepository {
       .getSingleOrNull();
 
   /// 开始一次训练；若已有进行中的训练则直接返回它。
-  Future<Workout> startWorkout({String? name, String? templateId, String? planId, String? programId}) async {
-    final existing = await activeWorkout();
-    if (existing != null) return existing;
-    final t = _now();
-    final row = WorkoutsCompanion.insert(
-      id: _uuid.v4(),
-      createdAt: t,
-      updatedAt: t,
-      userId: _userId(),
-      startedAt: t,
-      localDate: dateKey(t),
-      name: Value(name),
-      sourceTemplateId: Value(templateId),
-      planId: Value(planId),
-      sourceProgramId: Value(programId),
-    );
-    await _db.into(_db.workouts).insert(row);
-    return (_db.select(_db.workouts)..where((w) => w.id.equals(row.id.value))).getSingle();
-  }
+  /// 查和建放在同一个事务里：快速连点两下也只会建出一次训练。
+  Future<Workout> startWorkout({String? name, String? templateId, String? planId, String? programId}) =>
+      _db.transaction(() async {
+        final existing = await activeWorkout();
+        if (existing != null) return existing;
+        final t = _now();
+        final row = WorkoutsCompanion.insert(
+          id: _uuid.v4(),
+          createdAt: t,
+          updatedAt: t,
+          userId: _userId(),
+          startedAt: t,
+          localDate: dateKey(t),
+          name: Value(name),
+          sourceTemplateId: Value(templateId),
+          planId: Value(planId),
+          sourceProgramId: Value(programId),
+        );
+        await _db.into(_db.workouts).insert(row);
+        await _claim();
+        return (_db.select(_db.workouts)..where((w) => w.id.equals(row.id.value))).getSingle();
+      });
 
   /// 进行中训练的实时视图：任何相关表变化都会重新推送。
   Stream<WorkoutView?> watchActive() {
@@ -187,12 +200,14 @@ class WorkoutRepository {
   Future<void> setSection(String workoutExerciseId, String section) async {
     await (_db.update(_db.workoutExercises)..where((e) => e.id.equals(workoutExerciseId))).write(
         WorkoutExercisesCompanion(section: Value(section), updatedAt: Value(_now()), dirty: const Value(true)));
+    await _claim();
   }
 
   /// 训练中改某个动作的组间休息（秒）；之后每组完成都按新的时间倒计时。
   Future<void> setRestSec(String workoutExerciseId, int restSec) async {
     await (_db.update(_db.workoutExercises)..where((e) => e.id.equals(workoutExerciseId))).write(
         WorkoutExercisesCompanion(restSec: Value(restSec.clamp(0, 3600)), updatedAt: Value(_now()), dirty: const Value(true)));
+    await _claim();
   }
 
   /// 训练中把动作在「按次数 / 按时间」之间切换后，给还没完成的组补上对应的目标量。
@@ -209,14 +224,16 @@ class WorkoutRepository {
         dirty: const Value(true),
       ));
     }
+    await _claim();
   }
 
   // ---------------------------------------------------------------- 动作与组
 
   /// 往训练里加一个动作，默认带 [defaultSets] 组，并预填“上次这个动作”的重量与次数。
   ///
-  /// [exactSets] 为 true 时（来自模板）组数以 [defaultSets] 为准，只借用上次的重量；
-  /// 没有上次记录时用 [defaultReps] 预填次数。
+  /// [exactSets] 为 true 时（来自模板、计划库）组数以 [defaultSets] 为准，写明的次数 / 秒数 / 重量也以它为准，
+  /// 没写明的才借用上次；上次做的组比这次少时，多出来的组沿用上次最后一个正式组的重量。
+  /// [explicitDose] 为 true 时（详情页里手动设的）次数 / 秒数同样以设的为准。
   /// [warmupSets] 个热身组排在正式组前面；[defaultDurationSec] 给按时间的动作预填每组秒数；
   /// [note] 是这个动作的要点，会显示在训练页。
   /// [tracking] 是该动作当前生效的记录方式（已含用户的次数 / 时间偏好）：按时间的只预填秒数，按次数的只预填次数；
@@ -242,13 +259,18 @@ class WorkoutRepository {
     final t = _now();
     final timed = tracking == TrackingType.duration;
     final repsTracked = tracking != null && !timed;
+    // 写明了的量优先于上次的记录；没写明时才是「上次 → 动作自带的建议量」
+    final fixedReps = explicitDose || exactSets ? defaultReps : null;
+    final fixedSeconds = explicitDose || exactSets ? defaultDurationSec : null;
     if (timed) defaultDurationSec ??= fallbackSeconds ?? 30;
     if (repsTracked) defaultReps ??= fallbackReps;
-    final count = await (_db.selectOnly(_db.workoutExercises)
-          ..addColumns([_db.workoutExercises.id.count()])
+    // 排到最后一个动作后面（不能用个数：删过中间的动作后会和最后一个撞号）
+    final maxPosition = _db.workoutExercises.position.max();
+    final position = await (_db.selectOnly(_db.workoutExercises)
+          ..addColumns([maxPosition])
           ..where(_db.workoutExercises.workoutId.equals(workoutId) &
               _db.workoutExercises.deletedAt.isNull()))
-        .map((r) => r.read(_db.workoutExercises.id.count()) ?? 0)
+        .map((r) => (r.read(maxPosition) ?? -1) + 1)
         .getSingle();
     final last = await lastPerformance(exerciseId, excludeWorkoutId: workoutId);
     final weId = _uuid.v4();
@@ -260,18 +282,31 @@ class WorkoutRepository {
             userId: _userId(),
             workoutId: workoutId,
             exerciseId: exerciseId,
-            position: count,
+            position: position,
             restSec: Value(restSec),
             note: Value(note),
             section: Value(section),
           ));
       final n = exactSets || last.isEmpty ? defaultSets + warmupSets : last.length;
+      final lastWarmups = last.where((s) => s.kind == 'warmup').toList();
+      final lastWorking = last.where((s) => s.kind != 'warmup').toList();
+      // 这次的第 i 组对应上次的哪一组。上次没打勾的组不在记录里，所以热身和正式组要各对各的，
+      // 不能直接按顺序对，否则热身组会带出正式组的重量。
+      WorkoutSet? previousFor(int i) {
+        if (!exactSets) return i < last.length ? last[i] : null;
+        if (warmupSets == 0) return i < last.length ? last[i] : lastWorking.lastOrNull;
+        if (i < warmupSets) return i < lastWarmups.length ? lastWarmups[i] : null;
+        final j = i - warmupSets;
+        return j < lastWorking.length ? lastWorking[j] : lastWorking.lastOrNull;
+      }
+
       for (var i = 0; i < n; i++) {
-        final prev = i < last.length ? last[i] : null;
+        final prev = previousFor(i);
         // 来自计划的动作：热身组固定排在最前；其余组不继承上次的「热身」类型
         final kind = warmupSets > 0 && exactSets
-            ? (i < warmupSets ? 'warmup' : (prev?.kind == 'warmup' ? 'normal' : prev?.kind ?? 'normal'))
-            : (prev?.kind ?? 'normal');
+            ? (i < warmupSets ? 'warmup' : (i - warmupSets < lastWorking.length ? prev!.kind : 'normal'))
+            : (i < last.length ? prev!.kind : 'normal');
+        final warm = kind == 'warmup';
         await _db.into(_db.workoutSets).insert(WorkoutSetsCompanion.insert(
               id: _uuid.v4(),
               createdAt: t,
@@ -281,26 +316,45 @@ class WorkoutRepository {
               setIndex: i,
               kind: Value(kind),
               // 指定了负重（详情页添加动作 / 模板里设了）就用它；热身组仍沿用上次的重量
-              weightKg: Value(kind == 'warmup' ? prev?.weightKg : (defaultWeightKg ?? prev?.weightKg)),
-              // 详情页里手动设的次数 / 秒数以设的为准，不再被上次的记录盖掉
-              reps: Value(timed ? null : (explicitDose ? (defaultReps ?? prev?.reps) : (prev?.reps ?? defaultReps))),
-              durationSec: Value(repsTracked
-                  ? null
-                  : (explicitDose ? (defaultDurationSec ?? prev?.durationSec) : (prev?.durationSec ?? defaultDurationSec))),
+              weightKg: Value(warm ? prev?.weightKg : (defaultWeightKg ?? prev?.weightKg)),
+              // 写明的次数 / 秒数以写的为准，不再被上次的记录盖掉
+              reps: Value(timed ? null : (fixedReps ?? prev?.reps ?? defaultReps)),
+              durationSec: Value(repsTracked ? null : (fixedSeconds ?? prev?.durationSec ?? defaultDurationSec)),
             ));
       }
+      await _claim();
     });
     return weId;
   }
 
-  Future<void> removeExercise(String workoutExerciseId) async {
+  /// 删掉一个动作和它的组。返回一起删掉的组 id，给 [restoreExercise] 撤销用。
+  Future<List<String>> removeExercise(String workoutExerciseId) async {
     final t = _now();
-    await _db.transaction(() async {
+    return _db.transaction(() async {
+      final setIds = await (_db.selectOnly(_db.workoutSets)
+            ..addColumns([_db.workoutSets.id])
+            ..where(_db.workoutSets.workoutExerciseId.equals(workoutExerciseId) & _db.workoutSets.deletedAt.isNull()))
+          .map((r) => r.read(_db.workoutSets.id)!)
+          .get();
       await (_db.update(_db.workoutSets)
             ..where((s) => s.workoutExerciseId.equals(workoutExerciseId) & s.deletedAt.isNull()))
           .write(WorkoutSetsCompanion(deletedAt: Value(t), updatedAt: Value(t), dirty: const Value(true)));
       await (_db.update(_db.workoutExercises)..where((e) => e.id.equals(workoutExerciseId))).write(
           WorkoutExercisesCompanion(deletedAt: Value(t), updatedAt: Value(t), dirty: const Value(true)));
+      await _claim();
+      return setIds;
+    });
+  }
+
+  /// 撤销 [removeExercise]：动作和当时一起删掉的组原样回来，已完成的仍是完成。
+  Future<void> restoreExercise(String workoutExerciseId, List<String> setIds) async {
+    final t = _now();
+    await _db.transaction(() async {
+      await (_db.update(_db.workoutExercises)..where((e) => e.id.equals(workoutExerciseId))).write(
+          WorkoutExercisesCompanion(deletedAt: const Value(null), updatedAt: Value(t), dirty: const Value(true)));
+      await (_db.update(_db.workoutSets)..where((s) => s.id.isIn(setIds))).write(
+          WorkoutSetsCompanion(deletedAt: const Value(null), updatedAt: Value(t), dirty: const Value(true)));
+      await _claim();
     });
   }
 
@@ -324,6 +378,7 @@ class WorkoutRepository {
           reps: Value(prev?.reps),
           durationSec: Value(prev?.durationSec),
         ));
+    await _claim();
     return id;
   }
 
@@ -338,7 +393,9 @@ class WorkoutRepository {
   }) async {
     await (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
       WorkoutSetsCompanion(
-        weightKg: clearWeight ? const Value(null) : (weightKg == null ? const Value.absent() : Value(weightKg)),
+        weightKg: clearWeight
+            ? const Value(null)
+            : (weightKg == null ? const Value.absent() : Value(weightKg.clamp(0, maxWeightKg).toDouble())),
         reps: clearReps ? const Value(null) : (reps == null ? const Value.absent() : Value(reps)),
         durationSec: durationSec == null ? const Value.absent() : Value(durationSec),
         kind: kind == null ? const Value.absent() : Value(kind),
@@ -346,6 +403,7 @@ class WorkoutRepository {
         dirty: const Value(true),
       ),
     );
+    await _claim();
   }
 
   /// 勾选/取消完成。完成时记录完成时间。
@@ -359,12 +417,21 @@ class WorkoutRepository {
         dirty: const Value(true),
       ),
     );
+    await _claim();
   }
 
   Future<void> removeSet(String setId) async {
     final t = _now();
     await (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
         WorkoutSetsCompanion(deletedAt: Value(t), updatedAt: Value(t), dirty: const Value(true)));
+    await _claim();
+  }
+
+  /// 撤销 [removeSet]。
+  Future<void> restoreSet(String setId) async {
+    await (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
+        WorkoutSetsCompanion(deletedAt: const Value(null), updatedAt: Value(_now()), dirty: const Value(true)));
+    await _claim();
   }
 
   // ---------------------------------------------------------------- 历史
@@ -568,6 +635,7 @@ class WorkoutRepository {
       updatedAt: Value(t),
       dirty: const Value(true),
     ));
+    await _claim();
     return (_db.select(_db.workouts)..where((x) => x.id.equals(workoutId))).getSingle();
   }
 

@@ -8,6 +8,7 @@ import 'package:my_fitness/core/widgets/press_scale.dart';
 import 'package:my_fitness/features/auth/auth_providers.dart';
 import 'package:my_fitness/features/auth/auth_service.dart';
 import 'package:my_fitness/features/auth/validators.dart';
+import 'package:my_fitness/features/profile/account_dialogs.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -137,6 +138,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       ),
                     ),
                   ],
+                ),
+                Center(
+                  child: PressScale(
+                    child: TextButton(
+                      onPressed: _busy ? null : () => showForgotPasswordDialog(context),
+                      child: Text('忘记密码？', style: AppText.label.copyWith(color: c.text2)),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpace.s8),
                 Center(

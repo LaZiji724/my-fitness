@@ -57,7 +57,8 @@ PlanEntry? planEntryFor(DateTime date, List<PlanView> plans, List<TemplateView> 
 }
 
 /// 今天的日期（本地）。单独做成 provider 方便测试覆盖。
-final todayProvider = Provider<DateTime>((ref) => dateOnly(DateTime.now()));
+/// 过了零点由 DayChangeHost（lib/app/day_change_host.dart）负责刷新。
+final todayProvider = Provider<DateTime>((ref) => dateOnly(ref.watch(clockProvider)()));
 
 final todayPlanProvider = Provider<PlanEntry?>((ref) {
   final plans = ref.watch(plansProvider).value;

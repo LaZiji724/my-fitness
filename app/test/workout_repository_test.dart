@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_fitness/core/db/app_database.dart';
+import 'package:my_fitness/features/plan/plan_repository.dart';
 import 'package:my_fitness/features/workout/workout_math.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
 
@@ -154,5 +155,78 @@ void main() {
     await sub.cancel();
     expect(events.first, isNull);
     expect(events.last, 1);
+  });
+
+  group('带入上次的量', () {
+    late PlanRepository plans;
+    setUp(() => plans = PlanRepository(db, userId: () => 'u1', now: () => clock));
+
+    Future<List<String>> setsOf(String workoutId) async =>
+        [for (final s in (await repo.loadWorkout(workoutId))!.exercises.single.sets) '${s.kind}:${s.weightKg}x${s.reps}'];
+
+    test('模板或今日预览里改的次数生效，不被上次的次数盖掉；重量沿用上次', () async {
+      await doWorkout(bench, [(60.0, 8)]);
+      final t = await plans.createTemplate('推日');
+      await plans.addTemplateExercise(t, bench);
+      final te = (await plans.getTemplate(t))!.exercises.single;
+      await plans.updateTemplateExercise(te.id, repsMin: 15, repsMax: 15, targetSets: 3);
+      final w = await plans.startFromTemplate(repo, t);
+      expect(await setsOf(w.id), ['normal:60.0x15', 'normal:60.0x15', 'normal:60.0x15']);
+    });
+
+    test('上次热身没打勾：这次热身组不会带出正式组的重量', () async {
+      final t = await plans.createTemplate('推日');
+      await plans.addTemplateExercise(t, bench);
+      final te = (await plans.getTemplate(t))!.exercises.single;
+      await plans.updateTemplateExercise(te.id, warmupSets: 2, targetSets: 3, repsMin: 5, repsMax: 5);
+      final w = await plans.startFromTemplate(repo, t);
+      for (final s in (await repo.loadWorkout(w.id))!.exercises.single.sets.skip(2)) {
+        await repo.updateSet(s.id, weightKg: 100);
+        await repo.setCompleted(s.id, true);
+      }
+      await repo.finishWorkout(w.id);
+      clock = clock.add(const Duration(days: 3));
+      final next = await plans.startFromTemplate(repo, t);
+      expect(await setsOf(next.id), ['warmup:nullx5', 'warmup:nullx5', 'normal:100.0x5', 'normal:100.0x5', 'normal:100.0x5']);
+    });
+
+    test('快速连点两下「开始」：只开始一次，动作不会加两遍', () async {
+      final t = await plans.createTemplate('推日');
+      await plans.addTemplateExercise(t, bench);
+      final r = await Future.wait([plans.startFromTemplate(repo, t), plans.startFromTemplate(repo, t)]);
+      expect(r[0].id, r[1].id);
+      expect(await db.select(db.workouts).get(), hasLength(1));
+      expect((await repo.loadWorkout(r[0].id))!.exercises, hasLength(1));
+    });
+  });
+
+  test('删掉中间的动作再加新的：新动作排在最后，不会撞号', () async {
+    final w = await repo.startWorkout();
+    final a = await repo.addExercise(w.id, 'a', defaultSets: 1);
+    await repo.addExercise(w.id, 'b', defaultSets: 1);
+    await repo.addExercise(w.id, 'c', defaultSets: 1);
+    await repo.removeExercise(a);
+    await repo.addExercise(w.id, 'd', defaultSets: 1);
+    expect((await repo.loadWorkout(w.id))!.exercises.map((b) => b.exercise.exerciseId), ['b', 'c', 'd']);
+  });
+
+  test('撤销删除：动作和组原样回来，之前单独删掉的组不会跟着回来', () async {
+    final w = await repo.startWorkout();
+    final we = await repo.addExercise(w.id, bench, defaultSets: 3);
+    final sets = (await repo.loadWorkout(w.id))!.exercises.single.sets;
+    await repo.updateSet(sets[0].id, weightKg: 60, reps: 8);
+    await repo.setCompleted(sets[0].id, true);
+    await repo.removeSet(sets[2].id);
+
+    final removed = await repo.removeExercise(we);
+    expect((await repo.loadWorkout(w.id))!.exercises, isEmpty);
+    await repo.restoreExercise(we, removed);
+    var back = (await repo.loadWorkout(w.id))!.exercises.single.sets;
+    expect(back.map((s) => s.id), [sets[0].id, sets[1].id]);
+    expect(back.first.completed, isTrue);
+
+    await repo.restoreSet(sets[2].id);
+    back = (await repo.loadWorkout(w.id))!.exercises.single.sets;
+    expect(back, hasLength(3));
   });
 }

@@ -52,6 +52,8 @@ void main() {
   test('格式化', () {
     expect(formatWeight(82.5), '82.5');
     expect(formatWeight(80), '80');
+    expect(formatWeight(1.25), '1.25'); // 小片不能显示成 1.3
+    expect(formatWeight(102.25), '102.25');
     expect(formatWeight(null), '');
     expect(formatDuration(const Duration(minutes: 5, seconds: 7)), '5:07');
     expect(formatDuration(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
