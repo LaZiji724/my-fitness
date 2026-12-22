@@ -45,6 +45,16 @@ final bestBeforeProvider =
       .bestBefore(key.exerciseId, excludeWorkoutId: key.workoutId);
 });
 
+/// 某一次训练的完整内容（看历史、改历史用）。
+final workoutViewProvider = FutureProvider.autoDispose.family<WorkoutView?, String>(
+  (ref, id) => ref.watch(workoutRepositoryProvider).loadWorkout(id),
+);
+
+/// 某个动作每次训练的记录，从旧到新。
+final exerciseSessionsProvider = FutureProvider.autoDispose.family<List<ExerciseSession>, String>(
+  (ref, exerciseId) => ref.watch(workoutRepositoryProvider).exerciseSessions(exerciseId),
+);
+
 /// 当前时间。单独做成 provider，测试里可以换成假时钟。
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 

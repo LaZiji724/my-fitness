@@ -245,7 +245,7 @@ void main() {
     await plans.createTemplate('拉日');
     await tester.pumpWidget(host(const PlanPage(initialTab: 2)));
     await tester.pumpAndSettle();
-    expect(find.byIcon(AppIcons.delete), findsNWidgets(2)); // 在卡片底下，尚未露出
+    expect(find.byIcon(AppIcons.delete), findsNothing); // 收起时不画，圆角边缘不会透红
     final card = tester.getRect(find.ancestor(of: find.text('推日'), matching: find.byType(Material)).first);
 
     await tester.drag(find.text('推日'), const Offset(-400, 0));

@@ -136,6 +136,7 @@ class ProgramCard extends StatelessWidget {
             onTap: onTap,
             child: ProgramCover(
               program: program,
+              height: scaledForText(context, 152),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpace.s16),
                 child: Column(

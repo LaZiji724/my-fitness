@@ -189,7 +189,10 @@ class AppNavBar extends StatelessWidget {
             right: 0,
             top: 0,
             height: height,
-            child: Row(
+            // 底栏高度固定，文字只跟着系统字体放大一点点
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.2,
+              child: Row(
               children: [
                 for (var i = 0; i < items.length; i++)
                   if (i == centerIndex)
@@ -220,6 +223,7 @@ class AppNavBar extends StatelessWidget {
                       ),
                     ),
               ],
+              ),
             ),
           ),
         ],

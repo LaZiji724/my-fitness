@@ -351,7 +351,7 @@ class _ResultsState extends ConsumerState<_Results> {
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: gap,
-                  mainAxisExtent: imageH + _ExerciseTile.textBlockHeight,
+                  mainAxisExtent: imageH + scaledForText(context, _ExerciseTile.textBlockHeight),
                 ),
                 itemCount: items.length,
                 itemBuilder: (context, i) => _ExerciseTile(exercise: items[i], onPick: onPick),

@@ -6,14 +6,16 @@ import 'package:my_fitness/core/theme/app_theme.dart';
 import 'package:my_fitness/core/widgets/app_ui.dart';
 import 'package:my_fitness/core/widgets/press_scale.dart';
 import 'package:my_fitness/features/exercises/exercise.dart';
+import 'package:my_fitness/features/exercises/exercise_history.dart';
 import 'package:my_fitness/features/exercises/exercise_image.dart';
+import 'package:my_fitness/features/exercises/exercise_motion.dart';
 import 'package:my_fitness/features/exercises/exercise_prefs.dart';
 import 'package:my_fitness/features/exercises/exercise_repository.dart';
 import 'package:my_fitness/features/plan/plan_widgets.dart' show StepperField, WeightField;
 import 'package:my_fitness/features/workout/workout_math.dart' show formatWeight;
 
 /// 动作详情：起止两张图、基本信息、目标肌群、要领。
-/// 历史记录与进步曲线在训练记录（M3）和数据（M5）完成后接入。
+/// 练过的动作还有进步曲线和每次的记录，见 [ExerciseHistoryCard]。
 ///
 /// 传入 [onAdd] 时（给模板 / 当前训练挑动作）图片下方多一块「加入设置」和「添加动作」按钮：
 /// 可以改放进哪个模块（热身 / 正式训练 / 拉伸放松）、按次数还是按时间、组数、次数或秒数、负重，点了按钮才真正加入。
@@ -123,7 +125,9 @@ class _BodyState extends ConsumerState<_Body> {
     final list = ListView(
       padding: const EdgeInsets.fromLTRB(AppSpace.pageGutter, AppSpace.s4, AppSpace.pageGutter, AppSpace.s32),
       children: [
-        if (e.imageCount > 0)
+        if (e.imageCount > 1 && onAdd == null && editing == null)
+          ExerciseMotion(exercise: e)
+        else if (e.imageCount > 0)
           SizedBox(
             height: 168,
             child: Row(
@@ -164,6 +168,7 @@ class _BodyState extends ConsumerState<_Body> {
             if (e.perSide) const _Tag('左右各做'),
           ],
         ),
+        ExerciseHistoryCard(exercise: e, showEmpty: onAdd == null && editing == null),
         // 添加 / 修改动作时「按次数 / 按时间」已经在上面的设置里，不再重复显示
         if (e.canSwitchTracking && onAdd == null && editing == null) ...[
           const SizedBox(height: AppSpace.s16),
@@ -288,7 +293,7 @@ class _DosePanel extends StatelessWidget {
           const SizedBox(height: AppSpace.s8),
           AppSegmented<WorkoutSection>(
             values: WorkoutSection.values,
-            labels: [for (final sec in WorkoutSection.values) sec == WorkoutSection.cooldown ? '拉伸放松' : sec.label],
+            labels: [for (final sec in WorkoutSection.values) sec.label],
             selected: dose.section,
             onChanged: (v) => onChanged(dose.copyWith(section: v)),
           ),
@@ -298,7 +303,7 @@ class _DosePanel extends StatelessWidget {
             const SizedBox(height: AppSpace.s8),
             AppSegmented<bool>(
               values: const [false, true],
-              labels: const ['按数量（次数）', '按时间'],
+              labels: const ['按次数', '按时间'],
               selected: dose.timed,
               onChanged: onTimedChanged,
             ),
@@ -313,7 +318,7 @@ class _DosePanel extends StatelessWidget {
           ),
           if (dose.timed)
             StepperField(
-              label: '每组时间',
+              label: '每组时长',
               value: dose.seconds,
               min: 5,
               max: 3600,

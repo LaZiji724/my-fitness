@@ -98,7 +98,7 @@ void main() {
 
     // 本周 1 次，容量 65×8×4 = 2080 kg → 2.1 吨；上周 1 次 1920 kg
     expect(find.textContaining('2.1', findRichText: true), findsWidgets);
-    expect(find.textContaining('较上期 +8%'), findsOneWidget);
+    expect(find.textContaining('较上周同期 +8%'), findsOneWidget);
     expect(find.text('胸大肌'), findsOneWidget);
     expect(find.text('杠铃卧推'), findsWidgets); // 个人纪录
     expect(find.text('11月3日  重量纪录'), findsOneWidget);

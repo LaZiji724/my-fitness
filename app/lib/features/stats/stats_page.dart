@@ -15,6 +15,7 @@ import 'package:my_fitness/features/workout/number_pad_sheet.dart';
 import 'package:my_fitness/features/workout/workout_math.dart';
 import 'package:my_fitness/features/workout/workout_providers.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
+import 'package:my_fitness/features/workout/workout_summary_page.dart' show formatVolume;
 
 /// 「数据」分栏：区间概览、肌肉热度、趋势、对比、个人纪录、体重。
 class StatsPage extends ConsumerWidget {
@@ -30,11 +31,19 @@ class StatsPage extends ConsumerWidget {
     final byId = ref.watch(exerciseByIdProvider);
     final range = view.range;
     final window = view.window;
-    final prev = shiftWindow(range, window, -1);
     final now = inWindow(all, window);
-    final before = inWindow(all, prev);
+    final todayKey = WorkoutRepository.dateKey(today);
+    final cmp = comparisonWindow(range, window, today, trainedToday: now.any((w) => w.workout.localDate == todayKey));
+    final cmpLabel = comparisonLabel(range, partial: cmp.partial);
+    final before = inWindow(all, cmp.window);
     final k = kpisFor(now);
     final kPrev = kpisFor(before);
+    // 这一段一次都没练时不写「−100%」，只写上一段同期练了多少
+    String? delta(num a, num b) => kPrev.count == 0
+        ? null
+        : k.count == 0
+            ? ''
+            : deltaText(a, b);
     // 下一段的第一天不晚于今天才允许翻过去
     final canGoNext = !window.end.isAfter(today);
     final notifier = ref.read(statsViewProvider.notifier);
@@ -88,26 +97,30 @@ class StatsPage extends ConsumerWidget {
             GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                mainAxisExtent: 116,
+                mainAxisExtent: scaledForText(context, 116),
               ),
               children: [
-                _KpiCard(label: '训练次数', value: '${k.count}', unit: '次', delta: deltaText(k.count, kPrev.count)),
+                _KpiCard(label: '训练次数', value: '${k.count}', unit: '次', delta: delta(k.count, kPrev.count), against: cmpLabel, before: '${kPrev.count} 次'),
                 _KpiCard(
                   label: '总容量',
                   value: k.volume >= 1000 ? (k.volume / 1000).toStringAsFixed(1) : '${k.volume.round()}',
                   unit: k.volume >= 1000 ? '吨' : 'kg',
-                  delta: deltaText(k.volume, kPrev.volume),
+                  delta: delta(k.volume, kPrev.volume),
+                  against: cmpLabel,
+                  before: formatVolume(kPrev.volume),
                 ),
-                _KpiCard(label: '完成组数', value: '${k.sets}', unit: '组', delta: deltaText(k.sets, kPrev.sets)),
+                _KpiCard(label: '完成组数', value: '${k.sets}', unit: '组', delta: delta(k.sets, kPrev.sets), against: cmpLabel, before: '${kPrev.sets} 组'),
                 _KpiCard(
                   label: '训练时长',
                   value: (k.minutes / 60).toStringAsFixed(1),
                   unit: '小时',
-                  delta: deltaText(k.minutes, kPrev.minutes),
+                  delta: delta(k.minutes, kPrev.minutes),
+                  against: cmpLabel,
+                  before: '${(kPrev.minutes / 60).toStringAsFixed(1)} 小时',
                 ),
               ],
             ),
@@ -156,7 +169,7 @@ class StatsPage extends ConsumerWidget {
             const SizedBox(height: AppSpace.sectionGap),
             _TrendCard(all: all, endDate: window.end.isAfter(today) ? today : window.end.subtract(const Duration(days: 1))),
             const SizedBox(height: AppSpace.sectionGap),
-            _CompareCard(range: range, now: parts, before: partsPrev),
+            _CompareCard(range: range, partial: cmp.partial, now: parts, before: partsPrev),
             const SizedBox(height: AppSpace.sectionGap),
             _PrCard(all: all, byId: byId),
             const SizedBox(height: AppSpace.sectionGap),
@@ -189,11 +202,18 @@ class _RangeTabs extends StatelessWidget {
 }
 
 class _KpiCard extends StatelessWidget {
-  const _KpiCard({required this.label, required this.value, required this.unit, required this.delta});
+  const _KpiCard({required this.label, required this.value, required this.unit, required this.delta, required this.against, required this.before});
   final String label;
   final String value;
   final String unit;
+  /// 变化百分比；null 表示上一段没有训练，空字符串表示这一段还没练
   final String? delta;
+
+  /// 和谁比，如「上周同期」
+  final String against;
+
+  /// 上一段的数值，这一段还没练时直接显示它
+  final String before;
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +231,9 @@ class _KpiCard extends StatelessWidget {
             TextSpan(text: value, style: AppText.numLarge.copyWith(color: c.text, height: 1.1)),
             TextSpan(text: ' $unit', style: AppText.caption.copyWith(color: c.text3)),
           ])),
-          if (delta != null)
+          if (delta == '')
+            Text('$against $before', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: c.text3))
+          else if (delta != null)
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -219,15 +241,22 @@ class _KpiCard extends StatelessWidget {
                   Icon(up ? AppIcons.arrowUp : AppIcons.arrowDown, size: 12, color: up ? c.text : c.text3),
                   const SizedBox(width: 4),
                 ],
-                Text('较上期 $delta',
+                Flexible(
+                  child: Text('较$against $delta',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: AppText.caption.copyWith(
                       fontWeight: up ? FontWeight.w700 : FontWeight.w500,
                       color: up ? c.text : c.text3,
                     )),
+                ),
               ],
             )
           else
-            Text('上期没有数据', style: AppText.caption.copyWith(color: c.text3)),
+            Text('$against没有训练',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                 style: AppText.caption.copyWith(color: c.text3)),
         ],
       ),
     );
@@ -422,8 +451,11 @@ class _TrendCard extends ConsumerWidget {
 }
 
 class _CompareCard extends StatelessWidget {
-  const _CompareCard({required this.range, required this.now, required this.before});
+  const _CompareCard({required this.range, required this.partial, required this.now, required this.before});
   final StatRange range;
+
+  /// 看的是还没过完的这一段（和上一段的同期比）
+  final bool partial;
   final Map<BodyPart, int> now;
   final Map<BodyPart, int> before;
 
@@ -444,10 +476,14 @@ class _CompareCard extends StatelessWidget {
       final a = _sum(now, g.$2), b = _sum(before, g.$2);
       return [m, a, b].reduce((x, y) => x > y ? x : y);
     });
-    final label = '本${range.label}';
-    final prevLabel = '上${range.label}';
+    final label = switch (range) {
+      StatRange.week => partial ? '本周' : '这一周',
+      StatRange.month => partial ? '本月' : '这个月',
+      StatRange.year => partial ? '今年' : '这一年',
+    };
+    final prevLabel = comparisonLabel(range, partial: partial);
     return _Card(
-      title: '$label vs $prevLabel',
+      title: '$label和$prevLabel',
       trailing: '各部位完成组数',
       child: Column(
         children: [

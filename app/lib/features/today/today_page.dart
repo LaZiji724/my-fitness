@@ -203,7 +203,7 @@ class TodayPage extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(AppSpace.pageGutter, AppSpace.s8, AppSpace.pageGutter, AppSpace.s24),
           children: [
             SizedBox(
-              height: AppSize.pageHeader,
+              height: scaledForText(context, AppSize.pageHeader),
               child: Row(
                 children: [
                   PressScale(
@@ -562,7 +562,9 @@ class _RecentRow extends StatelessWidget {
     final w = view.workout;
     final d = parseLocalDate(w.localDate);
     final minutes = w.endedAt == null ? 0 : w.endedAt!.difference(w.startedAt).inMinutes;
-    return Padding(
+    return InkWell(
+      onTap: () => context.push('/workout/record/${w.id}'),
+      child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.cardPadding, vertical: AppSpace.s12),
       child: Row(
         children: [
@@ -614,6 +616,7 @@ class _RecentRow extends StatelessWidget {
             ),
           ],
         ],
+      ),
       ),
     );
   }

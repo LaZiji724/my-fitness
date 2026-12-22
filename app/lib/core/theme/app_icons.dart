@@ -47,6 +47,7 @@ abstract final class AppIcons {
   static const IconData fire = IconData(0xe242, fontFamily: _fill); // fire
   static const IconData trophy = IconData(0xe67e, fontFamily: _fill); // trophy
   static const IconData play = IconData(0xe3d0, fontFamily: _fill); // play
+  static const IconData pause = IconData(0xe39e, fontFamily: _fill); // pause
   static const IconData grip = IconData(0xeae2, fontFamily: _bold); // dotsSixVertical
   static const IconData searchSmall = IconData(0xe30c, fontFamily: _bold); // magnifyingGlass
   static const IconData timerSmall = IconData(0xe492, fontFamily: _bold); // timer

@@ -57,8 +57,12 @@ class _SwipeToDeleteState extends State<SwipeToDelete> with SingleTickerProvider
           borderRadius: radius,
           child: Stack(
             children: [
+              // 收起时整块不画，不然圆角边缘会透出一圈红
               Positioned.fill(
-                child: Align(
+                child: AnimatedBuilder(
+                  animation: _open,
+                  builder: (context, child) => Visibility(visible: _open.value > 0, child: child!),
+                  child: Align(
                   alignment: Alignment.centerRight,
                   child: SizedBox(
                     width: reveal,
@@ -84,6 +88,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete> with SingleTickerProvider
                         ),
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),

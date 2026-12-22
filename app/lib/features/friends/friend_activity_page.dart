@@ -360,16 +360,19 @@ class _ExerciseRow extends StatelessWidget {
               children: [
                 for (final s in sets)
                   Container(
-                    height: 28,
+                    height: scaledForText(context, 28),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
-                    alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: s.kind == 'warmup' ? c.warmupBg : c.sunken,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
-                    child: Text(
-                      s.kind == 'warmup' ? '热 ${_setText(s)}' : _setText(s),
-                      style: AppText.numSmall.copyWith(fontSize: 14, height: 1, color: s.kind == 'warmup' ? c.warmupFg : c.text),
+                    // 宽度跟着文字走，一行能排好几组
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        s.kind == 'warmup' ? '热 ${_setText(s)}' : _setText(s),
+                        style: AppText.numSmall.copyWith(fontSize: 14, height: 1, color: s.kind == 'warmup' ? c.warmupFg : c.text),
+                      ),
                     ),
                   ),
               ],
