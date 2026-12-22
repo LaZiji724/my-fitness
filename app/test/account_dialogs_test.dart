@@ -121,5 +121,14 @@ void main() {
     expect(open.exercises!.map((e) => e.name), ['卧推']);
     final hidden = parse([{'name': '卧推'}, {'name': '深蹲'}]);
     expect(hidden.exercises, hasLength(2));
+
+    final activity = FriendActivity.fromJson({
+      'workouts': [
+        {'id': 'a', 'local_date': '2026-12-22', 'exercises': <Object>[]},
+        {'id': 'b', 'local_date': '2026-12-21', 'exercises': [{'name': '卧推'}]},
+        {'id': 'c', 'local_date': '2026-12-20'}, // 没公开做了哪些动作
+      ],
+    });
+    expect(activity.workouts!.map((w) => w.id), ['b', 'c']);
   });
 }

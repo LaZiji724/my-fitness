@@ -303,7 +303,7 @@ class FriendWorkout {
         durationMin: (j['duration_min'] as num?)?.toInt(),
         setCount: (j['set_count'] as num?)?.toInt(),
         volumeKg: (j['volume_kg'] as num?)?.toDouble(),
-        // 对方没做的动作也会留在训练里，但一组都没完成，不列出来（没公开具体运动量时 sets 为 null，分辨不了）
+        // 对方没做的动作也会留在训练里，但一组都没完成，不列出来（没公开具体运动量时 sets 为 null，由云端函数过滤）
         exercises: (j['exercises'] as List?)
             ?.map((e) => FriendExercise.fromJson((e as Map).cast<String, dynamic>()))
             .where((e) => e.sets == null || e.sets!.isNotEmpty)
@@ -332,7 +332,11 @@ class FriendActivity {
 
   factory FriendActivity.fromJson(Map<String, dynamic> j) => FriendActivity(
         settings: PrivacySettings.fromJson(j),
-        workouts: (j['workouts'] as List?)?.map((e) => FriendWorkout.fromJson((e as Map).cast<String, dynamic>())).toList(),
+        // 一个动作都没做的训练（开始后就自动暂停了）不算练过
+        workouts: (j['workouts'] as List?)
+            ?.map((e) => FriendWorkout.fromJson((e as Map).cast<String, dynamic>()))
+            .where((w) => w.exercises == null || w.exercises!.isNotEmpty)
+            .toList(),
         bodyWeight: (j['body_weight'] as List?)
             ?.map((e) => WeightPoint(DateTime.parse((e as Map)['date'] as String), (e['weight_kg'] as num).toDouble()))
             .toList(),
