@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_fitness/app/router.dart';
 import 'package:my_fitness/core/db/app_database.dart';
 import 'package:my_fitness/core/db/database_provider.dart';
+import 'package:my_fitness/features/sync/sync_providers.dart';
 import 'package:my_fitness/features/workout/set_timer.dart';
 import 'package:my_fitness/features/workout/workout_providers.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
@@ -19,7 +20,13 @@ import 'package:my_fitness/features/workout/workout_repository.dart';
 /// 暂停只是让计时停住：没做完的动作和组全部保留，同一天回来点「继续」原样接着练。
 /// 暂停时刻记在「最后一次操作 / 最后一次休息结束」那一刻，多出来的空闲时间不计入时长。
 /// 正在倒数的休息 / 动作计时不算空闲，从倒数结束那一刻起才开始计 5 分钟。
+///
+/// 同一个账号开着两台设备时，只有正在练的那台（最后动过这次训练的，见 WorkoutOwner）按 5 分钟算，
+/// 另一台看到的数据是滞后的，不插手；只有过了 [kOtherDeviceIdle] 都没动静才帮忙收尾。
 const Duration kAutoPauseIdle = Duration(minutes: 5);
+
+/// 别的设备开始的训练，过这么久都没有任何改动，才当作真的忘了结束。
+const Duration kOtherDeviceIdle = Duration(hours: 6);
 
 /// 这次训练的空闲上限（目前一律 5 分钟）。
 Duration idleLimitFor(WorkoutView view) => kAutoPauseIdle;
@@ -47,12 +54,13 @@ DateTime? autoPauseAt({
   required DateTime now,
   DateTime? lastTouch,
   DateTime? holdUntil,
+  Duration? idleLimit,
 }) {
   var idleStart = lastDbActivity(view);
   if (lastTouch != null && lastTouch.isAfter(idleStart)) idleStart = lastTouch;
   if (holdUntil != null && holdUntil.isAfter(idleStart)) idleStart = holdUntil;
   if (idleStart.isAfter(now)) return null; // 计时还没走完，或时钟被调过
-  if (now.difference(idleStart) < idleLimitFor(view)) return null;
+  if (now.difference(idleStart) < (idleLimit ?? idleLimitFor(view))) return null;
   final start = view.workout.startedAt;
   return idleStart.isBefore(start) ? start : idleStart;
 }
@@ -98,6 +106,15 @@ class WorkoutActivityStore {
         updateKind: UpdateKind.delete,
       );
 }
+
+/// 自动暂停之前先拉一次最新数据，免得按过时的数据误判。没网时直接返回。
+final autoPauseRefreshProvider = Provider<Future<void> Function()>((ref) => () async {
+      try {
+        await ref.read(syncControllerProvider.notifier).requestSync().timeout(const Duration(seconds: 10));
+      } catch (_) {
+        // 没网或没登录：按本机的数据判断
+      }
+    });
 
 final workoutActivityStoreProvider =
     Provider<WorkoutActivityStore>((ref) => WorkoutActivityStore(ref.watch(appDatabaseProvider)));
@@ -210,17 +227,40 @@ class _AutoEndHostState extends ConsumerState<AutoEndHost> with WidgetsBindingOb
     await _check();
   }
 
+  /// 按最新数据判断现在该不该自动暂停；该则返回应当记下的暂停时刻。
+  Future<DateTime?> _pauseTime(String id) async {
+    final repo = ref.read(workoutRepositoryProvider);
+    final view = await repo.loadWorkout(id);
+    if (view == null || view.workout.endedAt != null) return null;
+    final mine = await repo.ownsWorkout(id);
+    if (!mounted) return null;
+    return autoPauseAt(
+      view: view,
+      now: _now(),
+      // 在另一台设备上随便点点屏幕，不代表那边的训练有动静
+      lastTouch: mine ? _touch : null,
+      holdUntil: mine ? _hold ?? _timersEnd() : null,
+      idleLimit: mine ? null : kOtherDeviceIdle,
+    );
+  }
+
   Future<void> _check() async {
     if (_busy || !mounted) return;
     final view = ref.read(activeWorkoutProvider).value;
     if (view == null || view.workout.id != _workoutId) return;
-    final end = autoPauseAt(view: view, now: _now(), lastTouch: _touch, holdUntil: _hold ?? _timersEnd());
-    if (end == null) return;
+    final id = view.workout.id;
+    // 先用手头的数据粗看一眼，绝大多数时候到这里就结束了
+    if (autoPauseAt(view: view, now: _now(), lastTouch: _touch, holdUntil: _hold ?? _timersEnd()) == null) return;
 
     _busy = true;
-    final id = view.workout.id;
-    _workoutId = null; // 先停止记录，免得下面取消计时又把旧记录写回去
     try {
+      if (await _pauseTime(id) == null) return;
+      // 真要暂停之前先同步一次：也许刚换到另一台设备上接着练了
+      await ref.read(autoPauseRefreshProvider)();
+      if (!mounted || _workoutId != id) return;
+      final end = await _pauseTime(id);
+      if (end == null || !mounted || _workoutId != id) return;
+      _workoutId = null; // 先停止记录，免得下面取消计时又把旧记录写回去
       final router = ref.read(routerProvider);
       final onWorkoutPage = router.routerDelegate.currentConfiguration.uri.path.startsWith('/workout');
       ref.read(restTimerProvider.notifier).skip();

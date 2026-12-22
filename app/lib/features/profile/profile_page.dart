@@ -11,6 +11,7 @@ import 'package:my_fitness/core/widgets/press_scale.dart';
 import 'package:my_fitness/core/notifications/keep_alive.dart';
 import 'package:my_fitness/core/platform/web_support.dart';
 import 'package:my_fitness/features/auth/auth_providers.dart';
+import 'package:my_fitness/features/profile/account_dialogs.dart';
 import 'package:my_fitness/features/profile/avatar_edit_sheet.dart';
 import 'package:my_fitness/features/sync/backup_actions.dart';
 import 'package:my_fitness/features/sync/sync_chip.dart';
@@ -121,6 +122,19 @@ class ProfilePage extends ConsumerWidget {
             labels: const ['跟随系统', '浅色', '深色'],
             selected: ref.watch(themeModeProvider),
             onChanged: ref.read(themeModeProvider.notifier).set,
+          ),
+          const SizedBox(height: AppSpace.s32),
+          const SectionTitle('账号'),
+          const SizedBox(height: AppSpace.s12),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _ActionRow(AppIcons.edit, '修改昵称', '好友看到的名字', () => showNicknameDialog(context)),
+                const HairDivider(indent: 56),
+                _ActionRow(AppIcons.privacy, '修改密码', '忘了旧密码也能直接设新的', () => showPasswordDialog(context)),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpace.s32),
           const SectionTitle('数据与同步'),
@@ -247,59 +261,78 @@ class _SyncSection extends ConsumerWidget {
       SyncPhase.error => s.error ?? '同步失败，稍后会重试',
       _ => s.lastSync == null ? '还没有同步过' : '上次同步：${formatAgo(s.lastSync!, DateTime.now())}${s.pending ? '，还有改动待上传' : ''}',
     };
-    Widget row(IconData icon, String title, String? sub, VoidCallback? onTap, {Widget? trailing}) => PressScale(
-          scale: PressScale.cardScale,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  Icon(icon, size: 24, color: c.text),
-                  const SizedBox(width: AppSpace.s16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: AppText.body.copyWith(color: c.text, fontWeight: FontWeight.w600)),
-                        if (sub != null)
-                          Text(sub,
-                              style: AppText.label.copyWith(color: s.phase == SyncPhase.error && title == '云同步' ? c.danger : c.text2)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.s8),
-                  trailing ?? Icon(AppIcons.chevronRight, size: 14, color: c.text3),
-                ],
-              ),
-            ),
-          ),
-        );
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          row(
+          _ActionRow(
             AppIcons.sync,
             '云同步',
             subtitle,
             syncing ? null : () => ref.read(syncControllerProvider.notifier).requestSync(),
+            danger: s.phase == SyncPhase.error,
             trailing: syncing
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : Text('立即同步', style: AppText.label.copyWith(color: c.text, fontWeight: FontWeight.w700)),
           ),
           const HairDivider(indent: 56),
-          row(AppIcons.share, '导出备份', '把全部训练数据保存成一个文件', () => exportBackup(context, ref)),
+          _ActionRow(AppIcons.share, '导出备份', '把全部训练数据保存成一个文件', () => exportBackup(context, ref)),
           const HairDivider(indent: 56),
-          row(AppIcons.fileOpen, '导入备份', '从备份文件恢复数据', () => importBackup(context, ref)),
+          _ActionRow(AppIcons.fileOpen, '导入备份', '从备份文件恢复数据', () => importBackup(context, ref)),
           const HairDivider(indent: 56),
-          row(
+          _ActionRow(
             AppIcons.update,
             kIsWeb ? '刷新到最新版' : '检查更新',
             kIsWeb ? '随手机版同步更新，刷新页面即可（当前 ${ref.watch(currentVersionProvider).value ?? ''}）' : '当前版本 ${ref.watch(currentVersionProvider).value ?? ''}',
             kIsWeb ? reloadPage : () => checkForUpdateManually(context, ref),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 卡片里可以点的一行：图标、标题、说明，右边默认一个小箭头。
+class _ActionRow extends StatelessWidget {
+  const _ActionRow(this.icon, this.title, this.sub, this.onTap, {this.trailing, this.danger = false});
+  final IconData icon;
+  final String title;
+  final String? sub;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  /// 说明是出错信息时用警示色
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return PressScale(
+      scale: PressScale.cardScale,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, size: 24, color: c.text),
+              const SizedBox(width: AppSpace.s16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppText.body.copyWith(color: c.text, fontWeight: FontWeight.w600)),
+                    if (sub != null)
+                      Text(sub!,
+                          style: AppText.label.copyWith(color: danger ? c.danger : c.text2)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpace.s8),
+              trailing ?? Icon(AppIcons.chevronRight, size: 14, color: c.text3),
+            ],
+          ),
+        ),
       ),
     );
   }

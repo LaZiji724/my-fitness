@@ -8,6 +8,7 @@ import 'package:my_fitness/features/workout/workout_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_fitness/core/db/app_database.dart';
 import 'package:my_fitness/features/workout/auto_end.dart';
+import 'package:my_fitness/features/workout/workout_owner.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
 
 void main() {
@@ -222,6 +223,7 @@ class _Host {
     required WorkoutRepository repo,
     required DateTime Function() clock,
     required GoRouter router,
+    Future<void> Function()? refresh,
   }) =>
       ProviderScope(
         overrides: [
@@ -229,6 +231,7 @@ class _Host {
           workoutRepositoryProvider.overrideWithValue(repo),
           routerProvider.overrideWithValue(router),
           clockProvider.overrideWithValue(clock),
+          autoPauseRefreshProvider.overrideWithValue(refresh ?? () async {}),
         ],
         child: AutoEndHost(
           checkEvery: const Duration(seconds: 1),
@@ -278,5 +281,69 @@ void hostTests() {
     expect(find.text('总结页'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 10));
+  });
+
+  group('同一个账号开着两台设备', () {
+    late AppDatabase db;
+    late DateTime now;
+    late WorkoutRepository repo;
+    late String id;
+    late String setId;
+
+    setUp(() async {
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+      now = DateTime(2026, 12, 22, 9, 0);
+      repo = WorkoutRepository(db, userId: () => 'u1', now: () => now);
+      id = (await repo.startWorkout()).id;
+      await repo.addExercise(id, 'ex-bench', defaultSets: 2, exactSets: true);
+      setId = (await repo.loadWorkout(id))!.exercises.single.sets.first.id;
+      await repo.setCompleted(setId, true);
+    });
+    tearDown(() => db.close());
+
+    /// 训练改由另一台设备在练（同步时拉到它的改动就会这样）
+    Future<void> handOver() =>
+        WorkoutOwner.releaseIfTouched(db, 'u1', table: 'workouts', row: {'id': id});
+
+    Future<void> idleFor(WidgetTester tester, Duration d, {Future<void> Function()? refresh}) async {
+      final router = GoRouter(routes: [GoRoute(path: '/', builder: (_, _) => const Scaffold(body: Text('首页')))]);
+      await tester.pumpWidget(_Host.build(db: db, repo: repo, clock: () => now, router: router, refresh: refresh));
+      await tester.pump(const Duration(seconds: 2));
+      now = now.add(d);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 2));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    testWidgets('不是这台设备在练：看起来一小时没动也不替它暂停', (tester) async {
+      await handOver();
+      await idleFor(tester, const Duration(hours: 1));
+      expect((await repo.activeWorkout())?.id, id);
+    });
+
+    testWidgets('不是这台设备在练：6 小时都没动静才帮忙收尾', (tester) async {
+      await handOver();
+      await idleFor(tester, const Duration(hours: 6, minutes: 1));
+      expect(await repo.activeWorkout(), isNull);
+      expect((await repo.loadWorkout(id))!.workout.endedAt, DateTime(2026, 12, 22, 9, 0));
+    });
+
+    testWidgets('这台设备在练：暂停前先同步，发现刚换到别的设备上练就不暂停', (tester) async {
+      var refreshed = 0;
+      await idleFor(tester, const Duration(minutes: 6), refresh: () async {
+        refreshed++;
+        await handOver();
+      });
+      expect(refreshed, 1);
+      expect((await repo.activeWorkout())?.id, id);
+    });
+
+    testWidgets('这台设备在练、没网：照常 5 分钟自动暂停', (tester) async {
+      await idleFor(tester, const Duration(minutes: 6));
+      expect(await repo.activeWorkout(), isNull);
+    });
   });
 }

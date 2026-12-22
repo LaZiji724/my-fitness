@@ -158,6 +158,19 @@ void main() {
       expect((await repo.loadWorkout(w.id))!.exercises, hasLength(1));
     });
 
+    test('改历史不会把别的设备正在练的训练抢过来', () async {
+      final id = await train(DateTime(2026, 11, 2, 18), {bench: [(60, 8), (65, 8)], squat: [(100, 5)]});
+      final live = await repo.startWorkout();
+      await db.customStatement('DELETE FROM sync_states'); // 当作是另一台设备在练
+      final b = (await repo.loadWorkout(id))!.exercises.first;
+      final s = b.sets.first;
+      await repo.saveHistoryEdit(id, {
+        b.exercise.id: [SetEdit(id: s.id, kind: s.kind, completed: true, weightKg: 62.5, reps: 8)],
+      });
+      expect((await repo.loadWorkout(id))!.exercises.single.sets.single.weightKg, 62.5);
+      expect(await repo.ownsWorkout(live.id), isFalse);
+    });
+
     testWidgets('页面里改重量和次数，保存后写入', (tester) async {
       final id = await train(DateTime(2026, 11, 2, 18), {bench: [(60, 8)]});
       await pump(tester, WorkoutRecordPage(workoutId: id));

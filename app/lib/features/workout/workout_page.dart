@@ -66,6 +66,16 @@ class _NoActiveWorkout extends StatelessWidget {
   }
 }
 
+/// 删除之后底部提示一下，几秒内可以撤销。
+void _offerUndo(ScaffoldMessengerState messenger, String text, VoidCallback undo) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(
+    content: Text(text),
+    duration: const Duration(seconds: 6),
+    persist: false, // 带按钮的提示默认不会自己消失
+    action: SnackBarAction(label: '撤销', onPressed: undo),
+  ));
+
 class _WorkoutBody extends ConsumerWidget {
   const _WorkoutBody({required this.view});
   final WorkoutView view;
@@ -396,7 +406,10 @@ class _ExerciseCard extends ConsumerWidget {
                     onSelected: (v) async {
                       if (v == 'remove') {
                         ref.read(setTimerProvider.notifier).cancel();
-                        repo.removeExercise(block.exercise.id);
+                        final messenger = ScaffoldMessenger.of(context);
+                        final setIds = await repo.removeExercise(block.exercise.id);
+                        _offerUndo(messenger, '已删除「${exercise?.nameZh ?? '未知动作'}」',
+                            () => repo.restoreExercise(block.exercise.id, setIds));
                       } else if (v == 'time' || v == 'reps') {
                         final ex = exercise;
                         if (ex == null) return;
@@ -456,9 +469,12 @@ class _ExerciseCard extends ConsumerWidget {
                 restSec: restSec,
                 best: best,
                 label: '${exercise?.nameZh ?? '动作'} 第 ${i + 1} 组',
-                onRemove: () {
-                  ref.read(setTimerProvider.notifier).cancel(setId: block.sets[i].id);
-                  repo.removeSet(block.sets[i].id);
+                onRemove: () async {
+                  final id = block.sets[i].id;
+                  ref.read(setTimerProvider.notifier).cancel(setId: id);
+                  final messenger = ScaffoldMessenger.of(context);
+                  await repo.removeSet(id);
+                  _offerUndo(messenger, '已删除第 ${i + 1} 组', () => repo.restoreSet(id));
                 },
               ),
               const SizedBox(height: 4),
@@ -760,10 +776,11 @@ class _SetRow extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   onTap: onTap,
                   child: Center(
+                    // 102.25 这样的两位小数比较长，放不下时缩一点，不换行
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(text.isEmpty ? '—' : text,
-                          style: AppText.numMedium.copyWith(color: text.isEmpty ? c.text3 : cellFg)),
+                          maxLines: 1, style: AppText.numMedium.copyWith(color: text.isEmpty ? c.text3 : cellFg)),
                     ),
                   ),
                 ),

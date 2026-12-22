@@ -226,28 +226,29 @@ class ProgramLibraryRepository {
     Program program,
     ProgramSession session, {
     Map<String, Exercise>? exercises,
-  }) async {
-    final existing = await workouts.activeWorkout();
-    if (existing != null) return (workout: existing, created: false);
-    final w = await workouts.startWorkout(name: '${program.name}·${session.name}', programId: program.id);
-    for (final it in session.items) {
-      final ex = exercises?[it.exerciseId];
-      await workouts.addExercise(
-        w.id,
-        it.exerciseId,
-        tracking: ex?.trackingType,
-        fallbackReps: ex?.defaultReps,
-        fallbackSeconds: ex?.defaultSeconds,
-        section: it.section,
-        defaultSets: it.sets,
-        exactSets: true,
-        defaultReps: it.repsMin,
-        restSec: it.restSec,
-        warmupSets: it.warmupSets,
-        defaultDurationSec: it.durationSec,
-        note: itemNote(it),
-      );
-    }
-    return (workout: w, created: true);
-  }
+  }) =>
+      _db.transaction(() async {
+        final existing = await workouts.activeWorkout();
+        if (existing != null) return (workout: existing, created: false);
+        final w = await workouts.startWorkout(name: '${program.name}·${session.name}', programId: program.id);
+        for (final it in session.items) {
+          final ex = exercises?[it.exerciseId];
+          await workouts.addExercise(
+            w.id,
+            it.exerciseId,
+            tracking: ex?.trackingType,
+            fallbackReps: ex?.defaultReps,
+            fallbackSeconds: ex?.defaultSeconds,
+            section: it.section,
+            defaultSets: it.sets,
+            exactSets: true,
+            defaultReps: it.repsMin,
+            restSec: it.restSec,
+            warmupSets: it.warmupSets,
+            defaultDurationSec: it.durationSec,
+            note: itemNote(it),
+          );
+        }
+        return (workout: w, created: true);
+      });
 }

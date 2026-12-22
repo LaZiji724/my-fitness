@@ -77,7 +77,10 @@ Set<PrKind> detectPr(ExerciseBest history, SetEntry s) {
 
 String formatWeight(double? kg) {
   if (kg == null) return '';
-  return kg == kg.roundToDouble() ? kg.toStringAsFixed(0) : kg.toStringAsFixed(1);
+  if (kg == kg.roundToDouble()) return kg.toStringAsFixed(0);
+  // 1.25 kg 的小片要看得出来，最多两位小数，末尾的 0 不显示
+  final two = kg.toStringAsFixed(2);
+  return two.endsWith('0') ? two.substring(0, two.length - 1) : two;
 }
 
 String formatDuration(Duration d) {

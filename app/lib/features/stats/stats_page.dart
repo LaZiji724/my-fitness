@@ -665,7 +665,8 @@ class _BodyWeightCard extends ConsumerWidget {
         hint: '空腹晨起记录更稳定',
       );
       if (v == null || v <= 0) return;
-      await ref.read(bodyRepositoryProvider).setWeight(today, v);
+      // 按保存这一刻的日期记，跨零点也不会记到昨天
+      await ref.read(bodyRepositoryProvider).setWeight(ref.read(todayProvider), v);
     }
 
     return _Card(

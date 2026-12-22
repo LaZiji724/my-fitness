@@ -26,12 +26,26 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   late DateTime _month;
   late DateTime _selected;
 
+  /// 上次看到的「今天」，用来发现日期变了
+  late DateTime _lastToday;
+
   @override
   void initState() {
     super.initState();
     final t = ref.read(todayProvider);
     _month = DateTime(t.year, t.month);
     _selected = t;
+    _lastToday = t;
+  }
+
+  /// 过了零点：原来选着「今天」的话跟到新的今天；正在看别的日子就不打扰。
+  void _followToday(DateTime today) {
+    if (today == _lastToday) return;
+    if (_selected == _lastToday) {
+      if (_month == DateTime(_lastToday.year, _lastToday.month)) _month = DateTime(today.year, today.month);
+      _selected = today;
+    }
+    _lastToday = today;
   }
 
   void _shift(int delta) => setState(() => _month = DateTime(_month.year, _month.month + delta));
@@ -48,6 +62,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final today = ref.watch(todayProvider);
+    _followToday(today);
     // 一组都没做的自动暂停训练不算练过
     final all = (ref.watch(completedWorkoutsProvider).value ?? const <WorkoutView>[]).where((w) => w.hasCompleted).toList();
     final byId = ref.watch(exerciseByIdProvider);

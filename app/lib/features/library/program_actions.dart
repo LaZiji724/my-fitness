@@ -49,6 +49,7 @@ Future<void> joinProgram(BuildContext context, WidgetRef ref, Program program) a
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: const Text('已经在「我的计划」里了'),
+        persist: false,
         action: SnackBarAction(label: '去看看', onPressed: () => context.go('/plan')),
       ));
     return;
@@ -59,6 +60,7 @@ Future<void> joinProgram(BuildContext context, WidgetRef ref, Program program) a
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text('已加入「${program.name}」，课程已生成为模板'),
+      persist: false,
       action: SnackBarAction(label: '去看看', onPressed: () => context.go('/plan')),
     ));
 }
@@ -91,6 +93,7 @@ Future<void> addProgramToCalendar(BuildContext context, WidgetRef ref, Program p
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text('已添加到日历：从 ${startDateLabel(mondayOf(picked))} 开始，按周一至周日安排'),
+      persist: false,
       action: SnackBarAction(label: '看日历', onPressed: () => context.go('/calendar')),
     ));
 }

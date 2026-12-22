@@ -251,7 +251,8 @@ class PlanRepository {
     return id;
   }
 
-  /// 按模板开始一次训练：组数与休息时间来自模板，重量借用上次的记录。
+  /// 按模板开始一次训练：组数、次数与休息时间来自模板，模板没写重量时借用上次的记录。
+  /// 整个过程放在一个事务里：快速连点两下也只会开始一次，动作不会加两遍。
   /// [adjust] 可在开练前改写要练的量（首页预览里对今天的修改），不会写回模板。
   Future<Workout> startFromTemplate(
     WorkoutRepository workouts,
@@ -259,40 +260,41 @@ class PlanRepository {
     String? planId,
     Map<String, Exercise>? exercises,
     TemplateView Function(TemplateView view)? adjust,
-  }) async {
-    var tv = await getTemplate(templateId);
-    if (tv == null) throw StateError('模板不存在');
-    // 首页「今天这次」的临时修改只在这里叠加到本次训练上，模板本身不动
-    if (adjust != null) tv = adjust(tv);
-    final existing = await workouts.activeWorkout();
-    if (existing != null) return existing;
-    String? programId;
-    if (planId != null) {
-      programId = (await (_db.select(_db.plans)..where((p) => p.id.equals(planId))).getSingleOrNull())?.sourceProgramId;
-    }
-    final w = await workouts.startWorkout(
-        name: tv.template.name, templateId: templateId, planId: planId, programId: programId);
-    for (final e in sortedBySection(tv.exercises, (e) => e.section, (e) => e.position)) {
-      final ex = exercises?[e.exerciseId];
-      await workouts.addExercise(
-        w.id,
-        e.exerciseId,
-        tracking: ex?.trackingType,
-        fallbackReps: ex?.defaultReps,
-        fallbackSeconds: ex?.defaultSeconds,
-        section: e.section,
-        defaultSets: e.targetSets,
-        exactSets: true,
-        defaultReps: e.repsMin,
-        restSec: e.restSec,
-        warmupSets: e.warmupSets,
-        defaultDurationSec: e.targetDurationSec,
-        defaultWeightKg: e.targetWeightKg,
-        note: e.note,
-      );
-    }
-    return w;
-  }
+  }) =>
+      _db.transaction(() async {
+        var tv = await getTemplate(templateId);
+        if (tv == null) throw StateError('模板不存在');
+        // 首页「今天这次」的临时修改只在这里叠加到本次训练上，模板本身不动
+        if (adjust != null) tv = adjust(tv);
+        final existing = await workouts.activeWorkout();
+        if (existing != null) return existing;
+        String? programId;
+        if (planId != null) {
+          programId = (await (_db.select(_db.plans)..where((p) => p.id.equals(planId))).getSingleOrNull())?.sourceProgramId;
+        }
+        final w = await workouts.startWorkout(
+            name: tv.template.name, templateId: templateId, planId: planId, programId: programId);
+        for (final e in sortedBySection(tv.exercises, (e) => e.section, (e) => e.position)) {
+          final ex = exercises?[e.exerciseId];
+          await workouts.addExercise(
+            w.id,
+            e.exerciseId,
+            tracking: ex?.trackingType,
+            fallbackReps: ex?.defaultReps,
+            fallbackSeconds: ex?.defaultSeconds,
+            section: e.section,
+            defaultSets: e.targetSets,
+            exactSets: true,
+            defaultReps: e.repsMin,
+            restSec: e.restSec,
+            warmupSets: e.warmupSets,
+            defaultDurationSec: e.targetDurationSec,
+            defaultWeightKg: e.targetWeightKg,
+            note: e.note,
+          );
+        }
+        return w;
+      });
 
   // ------------------------------------------------------------------ 计划
 
