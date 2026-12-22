@@ -137,7 +137,7 @@ class PageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return SizedBox(
-      height: AppSize.pageHeader,
+      height: scaledForText(context, AppSize.pageHeader),
       child: Row(
         children: [
           Expanded(

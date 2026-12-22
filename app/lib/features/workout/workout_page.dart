@@ -16,6 +16,7 @@ import 'package:my_fitness/features/exercises/exercise_image.dart';
 import 'package:my_fitness/features/exercises/exercise_prefs.dart';
 import 'package:my_fitness/features/plan/plan_widgets.dart' show StepperField;
 import 'package:my_fitness/features/workout/number_pad_sheet.dart';
+import 'package:my_fitness/features/workout/set_pad_sheet.dart';
 import 'package:my_fitness/features/workout/set_timer.dart';
 import 'package:my_fitness/features/workout/workout_math.dart';
 import 'package:my_fitness/features/workout/workout_providers.dart';
@@ -198,7 +199,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return SizedBox(
-      height: AppSize.pageHeader,
+      height: scaledForText(context, AppSize.pageHeader),
       child: Row(
         children: [
           RoundIconButton(
@@ -259,6 +260,8 @@ class _ElapsedAndVolume extends StatelessWidget {
             TextSpan(text: formatWeight(view.volume), style: AppText.numSmall.copyWith(color: c.text)),
             TextSpan(text: ' kg', style: AppText.caption.copyWith(color: c.text3)),
           ]),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         );
       },
     );
@@ -671,36 +674,37 @@ class _SetRow extends ConsumerWidget {
 
   bool get _isDuration => tracking == TrackingType.duration;
 
-  Future<void> _editWeight(BuildContext context, WidgetRef ref) async {
-    final v = await showNumberPad(
+  /// 重量和次数在同一个键盘里填，点哪一格就先填哪一格。
+  Future<void> _editSet(BuildContext context, WidgetRef ref, SetPadField field) async {
+    final v = await showSetPad(
       context,
-      title: '重量',
-      unit: 'kg',
-      hint: '单位：公斤',
-      initial: set.weightKg ?? previous?.weightKg,
-      decimal: true,
-      steps: const [2.5, 5],
+      title: '第 $number 组',
+      field: field,
+      weightKg: set.weightKg ?? previous?.weightKg,
+      reps: set.reps ?? previous?.reps,
+      bodyweight: tracking == TrackingType.bodyweightReps,
     );
     if (v == null) return;
-    await ref.read(workoutRepositoryProvider).updateSet(set.id, weightKg: v);
+    await ref.read(workoutRepositoryProvider).updateSet(
+          set.id,
+          weightKg: v.weightKg,
+          reps: v.reps,
+          // 自重动作把重量删空，就是改回自重
+          clearWeight: v.weightKg == null && tracking == TrackingType.bodyweightReps,
+        );
   }
 
-  Future<void> _editReps(BuildContext context, WidgetRef ref) async {
+  Future<void> _editDuration(BuildContext context, WidgetRef ref) async {
     final v = await showNumberPad(
       context,
-      title: _isDuration ? '时长' : '次数',
-      unit: _isDuration ? '秒' : '次',
-      hint: _isDuration ? '单位：秒' : '',
-      initial: (_isDuration ? set.durationSec : set.reps)?.toDouble() ?? (_isDuration ? previous?.durationSec : previous?.reps)?.toDouble(),
-      steps: _isDuration ? const [5, 15] : const [1],
+      title: '时长',
+      unit: '秒',
+      hint: '单位：秒',
+      initial: (set.durationSec ?? previous?.durationSec)?.toDouble(),
+      steps: const [5, 15],
     );
     if (v == null) return;
-    final repo = ref.read(workoutRepositoryProvider);
-    if (_isDuration) {
-      await repo.updateSet(set.id, durationSec: v.round());
-    } else {
-      await repo.updateSet(set.id, reps: v.round());
-    }
+    await ref.read(workoutRepositoryProvider).updateSet(set.id, durationSec: v.round());
   }
 
   Future<void> _toggle(BuildContext context, WidgetRef ref) async {
@@ -829,9 +833,12 @@ class _SetRow extends ConsumerWidget {
                         color: warm ? c.warmupBg : Colors.transparent,
                         border: warm ? null : Border.all(color: c.text.withValues(alpha: 0.12), width: 1),
                       ),
-                      child: Text(
-                        warm ? 'W' : '$number',
-                        style: AppText.numSmall.copyWith(fontSize: 16, color: warm ? c.warmupFg : (done ? c.text3 : c.text2)),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          warm ? 'W' : '$number',
+                          style: AppText.numSmall.copyWith(fontSize: 16, color: warm ? c.warmupFg : (done ? c.text3 : c.text2)),
+                        ),
                       ),
                     ),
                   ),
@@ -840,17 +847,21 @@ class _SetRow extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(prevText, maxLines: 1, style: AppText.numSmall.copyWith(color: c.text3, fontWeight: FontWeight.w500)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(prevText, maxLines: 1, style: AppText.numSmall.copyWith(color: c.text3, fontWeight: FontWeight.w500)),
+              ),
             ),
             const SizedBox(width: 8),
             if (!_isDuration) ...[
-              cell(weightText, () => _editWeight(context, ref), _colWeight, '第 $number 组重量'),
+              cell(weightText, () => _editSet(context, ref, SetPadField.weight), _colWeight, '第 $number 组重量'),
               const SizedBox(width: 8),
             ],
             if (timer != null)
               _RunningCell(timer: timer, width: _colReps, label: '第 $number 组倒计时')
             else
-              cell(repsText, () => _editReps(context, ref), _colReps, '第 $number 组${_isDuration ? '时长' : '次数'}'),
+              cell(repsText, () => _isDuration ? _editDuration(context, ref) : _editSet(context, ref, SetPadField.reps), _colReps, '第 $number 组${_isDuration ? '时长' : '次数'}'),
             const SizedBox(width: 8),
             if (_isDuration) ...[
               _TimerButton(
@@ -1064,7 +1075,7 @@ class _DockState extends ConsumerState<_Dock> {
                 children: [
                   if (rest == null)
                     SizedBox(
-                      height: 40,
+                      height: scaledForText(context, 40),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Row(
@@ -1098,7 +1109,7 @@ class _DockState extends ConsumerState<_Dock> {
                     ),
                   const SizedBox(height: 8),
                   SizedBox(
-                    height: AppSize.buttonLarge,
+                    height: scaledForText(context, AppSize.buttonLarge),
                     child: PressScale(
                       child: FilledButton.icon(
                         onPressed: _completeNext,
@@ -1161,18 +1172,29 @@ class _RestRow extends ConsumerWidget {
       child: Column(
         children: [
           SizedBox(
-            height: 40,
+            height: scaledForText(context, 40),
             child: Row(
               children: [
-                if (over)
-                  Text('休息结束，开始下一组', style: AppText.label.copyWith(color: c.onHero, fontWeight: FontWeight.w600))
-                else ...[
-                  Text(formatDuration(Duration(seconds: left)),
-                      key: const Key('rest-remaining'), style: AppText.numLarge.copyWith(color: c.onHero, height: 1)),
-                  const SizedBox(width: 8),
-                  Text('组间休息', style: AppText.caption.copyWith(color: c.onHero2)),
-                ],
-                const Spacer(),
+                // 字体调大时左边的倒计时缩一点，右边的按钮始终完整留在屏幕里
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (over)
+                          Text('休息结束，开始下一组', style: AppText.label.copyWith(color: c.onHero, fontWeight: FontWeight.w600))
+                        else ...[
+                          Text(formatDuration(Duration(seconds: left)),
+                              key: const Key('rest-remaining'), style: AppText.numLarge.copyWith(color: c.onHero, height: 1)),
+                          const SizedBox(width: 8),
+                          Text('组间休息', style: AppText.caption.copyWith(color: c.onHero2)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
                 if (!over) ...[
                   chip('−15', () => notifier.adjust(-15)),
                   chip('+15', () => notifier.adjust(15)),

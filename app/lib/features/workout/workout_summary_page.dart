@@ -8,6 +8,7 @@ import 'package:my_fitness/core/widgets/app_ui.dart';
 import 'package:my_fitness/core/widgets/press_scale.dart';
 import 'package:my_fitness/features/plan/plan_providers.dart';
 import 'package:my_fitness/features/plan/plan_widgets.dart';
+import 'package:my_fitness/features/workout/summary_compare.dart';
 import 'package:my_fitness/features/workout/workout_math.dart';
 import 'package:my_fitness/features/workout/workout_providers.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
@@ -92,6 +93,11 @@ class WorkoutSummaryPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
               const SizedBox(height: AppSpace.s24),
               Align(
                 alignment: Alignment.centerLeft,
@@ -128,9 +134,7 @@ class WorkoutSummaryPage extends ConsumerWidget {
               if (prs.isNotEmpty) ...[
                 const SectionTitle('本次纪录'),
                 const SizedBox(height: AppSpace.s12),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: AppCard(
+                    AppCard(
                       padding: EdgeInsets.zero,
                       child: Column(
                         children: [
@@ -164,11 +168,15 @@ class WorkoutSummaryPage extends ConsumerWidget {
                         ],
                       ),
                     ),
+                const SizedBox(height: AppSpace.s32),
+              ],
+              // 自动暂停的还没练完，先不比
+              if (!summary.paused) SummaryCompareCard(workoutId: summary.workoutId),
+                    ],
                   ),
                 ),
-                const SizedBox(height: AppSpace.s12),
-              ] else
-                const Spacer(),
+              ),
+              const SizedBox(height: AppSpace.s12),
               if (summary.paused) ...[
                 PressScale(
                   child: ElevatedButton(

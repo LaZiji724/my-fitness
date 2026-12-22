@@ -268,6 +268,12 @@ abstract final class AppRadius {
   static BorderRadius get small => BorderRadius.circular(sm);
 }
 
+/// 系统字体调大时，写死的高度跟着文字一起变高，字才不会被裁掉。字体没调大时就是原来的值。
+double scaledForText(BuildContext context, double base) {
+  final factor = MediaQuery.textScalerOf(context).scale(14) / 14;
+  return factor <= 1 ? base : base * factor;
+}
+
 /// 线宽：全 App 统一用发丝线。
 abstract final class AppStroke {
   static const double hairline = 0.5;

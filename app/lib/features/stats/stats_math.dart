@@ -72,6 +72,27 @@ StatWindow shiftWindow(StatRange range, StatWindow w, int delta) {
   }
 }
 
+/// 拿来对比的上一段。
+///
+/// 看的是还没过完的这一周 / 月 / 年时，只取上一段里同样长的前半截（「上周同期」），
+/// 不拿没过完的和过完的比。今天还没练时今天不算在内，免得一早打开就显示少练了一天。
+({StatWindow window, bool partial}) comparisonWindow(StatRange range, StatWindow w, DateTime today, {required bool trainedToday}) {
+  final prev = shiftWindow(range, w, -1);
+  final t = _d(today);
+  if (t.isBefore(w.start) || !t.isBefore(w.end)) return (window: prev, partial: false);
+  // 按日历天数往后数，夏令时那天也不会错
+  final days = DateTime.utc(t.year, t.month, t.day).difference(DateTime.utc(w.start.year, w.start.month, w.start.day)).inDays + (trainedToday ? 1 : 0);
+  final end = DateTime(prev.start.year, prev.start.month, prev.start.day + days);
+  return (window: StatWindow(prev.start, end.isAfter(prev.end) ? prev.end : end), partial: true);
+}
+
+/// 对比对象的叫法：还没过完时是「上周同期」，翻看以前时是「前一周」。
+String comparisonLabel(StatRange range, {required bool partial}) => switch (range) {
+      StatRange.week => partial ? '上周同期' : '前一周',
+      StatRange.month => partial ? '上月同期' : '前一个月',
+      StatRange.year => partial ? '去年同期' : '前一年',
+    };
+
 String windowLabel(StatRange range, StatWindow w) {
   switch (range) {
     case StatRange.week:

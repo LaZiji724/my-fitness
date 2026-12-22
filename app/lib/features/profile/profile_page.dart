@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:my_fitness/core/theme/app_icons.dart';
 import 'package:my_fitness/core/theme/app_theme.dart';
+import 'package:my_fitness/core/theme/theme_mode.dart';
 import 'package:my_fitness/core/widgets/app_ui.dart';
 import 'package:my_fitness/core/widgets/avatar_view.dart';
 import 'package:my_fitness/core/widgets/press_scale.dart';
@@ -113,6 +114,15 @@ class ProfilePage extends ConsumerWidget {
             const SizedBox(height: AppSpace.s12),
             const _BackgroundMessagesCard(),
           ],
+          const SizedBox(height: AppSpace.s32),
+          const SectionTitle('外观'),
+          const SizedBox(height: AppSpace.s12),
+          AppSegmented<ThemeMode>(
+            values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
+            labels: const ['跟随系统', '浅色', '深色'],
+            selected: ref.watch(themeModeProvider),
+            onChanged: ref.read(themeModeProvider.notifier).set,
+          ),
           const SizedBox(height: AppSpace.s32),
           const SectionTitle('账号'),
           const SizedBox(height: AppSpace.s12),

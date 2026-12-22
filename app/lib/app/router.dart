@@ -31,6 +31,7 @@ import 'package:my_fitness/features/today/today_page.dart';
 import 'package:my_fitness/features/today/today_preview_page.dart';
 import 'package:my_fitness/features/workout/workout_page.dart';
 import 'package:my_fitness/features/workout/workout_pick_page.dart';
+import 'package:my_fitness/features/workout/workout_record_page.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
 import 'package:my_fitness/features/workout/workout_summary_page.dart';
 
@@ -163,6 +164,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, state) => WorkoutPickDetailPage(slug: state.pathParameters['slug']!),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/workout/record/:id',
+        builder: (_, state) => WorkoutRecordPage(workoutId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/workout/summary',

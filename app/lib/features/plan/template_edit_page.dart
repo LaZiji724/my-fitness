@@ -614,7 +614,8 @@ class _ConfigSheetState extends ConsumerState<_ConfigSheet> {
     final c = context.colors;
     final update = widget.update;
     return SafeArea(
-      child: Padding(
+      // 小屏手机或大字体时放不下，可以上下滑
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(AppSpace.s20, AppSpace.s4, AppSpace.s20, AppSpace.s16),
         child: Column(
           mainAxisSize: MainAxisSize.min,

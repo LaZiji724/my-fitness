@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:my_fitness/core/theme/app_icons.dart';
 import 'package:my_fitness/core/theme/app_theme.dart';
@@ -259,7 +260,6 @@ class _Grid extends StatelessWidget {
   /// 这天是否练过（连续天数要跨月、跨行算，所以对任意日期都能回答）。
   final bool Function(DateTime) trainedFor;
 
-  static const double _cellHeight = 56;
   static const double _radius = AppRadius.md;
 
   @override
@@ -282,6 +282,7 @@ class _Grid extends StatelessWidget {
   }
 
   Widget _buildRow(BuildContext context, AppColors c, Color selectedFill, List<DateTime?> week) {
+    final cellHeight = scaledForText(context, 56);
     final trained = [for (final d in week) d != null && trainedFor(d)];
     // 同一行里相邻的练过的天连成一段：段首、段尾、这一段在本行的格数
     final segStart = List<bool>.filled(7, false);
@@ -307,7 +308,7 @@ class _Grid extends StatelessWidget {
           Expanded(
             child: Builder(builder: (_) {
               final d = week[i];
-              if (d == null) return const SizedBox(height: _cellHeight);
+              if (d == null) return SizedBox(height: cellHeight);
               final isSel = dateKeyOf(d) == dateKeyOf(selected);
               final isToday = dateKeyOf(d) == dateKeyOf(today);
               final dots = dotsFor(d);
@@ -324,7 +325,7 @@ class _Grid extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onPick(d),
                     child: SizedBox(
-                      height: _cellHeight,
+                      height: cellHeight,
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -434,6 +435,7 @@ class _WorkoutCard extends StatelessWidget {
     final w = view.workout;
     final minutes = w.endedAt == null ? 0 : w.endedAt!.difference(w.startedAt).inMinutes;
     return AppCard(
+      onTap: () => context.push('/workout/record/${w.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -441,6 +443,10 @@ class _WorkoutCard extends StatelessWidget {
             children: [
               Expanded(child: Text(w.name ?? '自由训练', style: AppText.titleSmall.copyWith(color: c.text))),
               Text(formatClock(w.startedAt), style: AppText.numSmall.copyWith(color: c.text3, fontWeight: FontWeight.w500)),
+              const SizedBox(width: AppSpace.s12),
+              Text('修改', style: AppText.label.copyWith(color: c.text2)),
+              const SizedBox(width: 2),
+              Icon(AppIcons.chevronRight, size: 12, color: c.text3),
             ],
           ),
           const SizedBox(height: AppSpace.s12),

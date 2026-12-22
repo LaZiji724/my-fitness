@@ -1,8 +1,9 @@
 // 内置计划库的数据模型。内容随 App 打包（assets/seed/programs.json），离线可用；
 // 同一份内容也写在 Supabase 的 programs / program_sessions / program_session_items 表里。
 
-/// 左侧分类栏。前三项是由数据推导的「虚拟分类」，其余是计划自带的目标分类。
+/// 左侧分类栏。前几项是由数据推导的「虚拟分类」，其余是计划自带的目标分类。
 enum LibraryCategory {
+  all('全部计划'),
   newest('近期上新'),
   favorites('我的收藏'),
   beginner('新手入门'),
@@ -22,7 +23,7 @@ enum LibraryCategory {
 
   /// 对应数据里的 category 字段；虚拟分类为 null。
   String? get dataKey => switch (this) {
-        newest || favorites || beginner || advanced => null,
+        all || newest || favorites || beginner || advanced => null,
         _ => label,
       };
 }
@@ -246,7 +247,7 @@ class Program {
 /// 列表页筛选条件：分类 + 频率/难度/场景/人群 + 搜索词。
 class LibraryFilter {
   const LibraryFilter({
-    this.category = LibraryCategory.newest,
+    this.category = LibraryCategory.all,
     this.frequency,
     this.level,
     this.scene,
@@ -296,6 +297,7 @@ List<Program> filterPrograms(List<Program> all, LibraryFilter f, Set<String> fav
         p.equipment.any((e) => e.toLowerCase().contains(q)));
   } else {
     r = switch (f.category) {
+      LibraryCategory.all => r,
       LibraryCategory.newest => r.where((p) => p.isNew),
       LibraryCategory.favorites => r.where((p) => favoriteIds.contains(p.id)),
       LibraryCategory.beginner => r.where((p) => p.level == 1),

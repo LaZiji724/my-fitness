@@ -70,6 +70,24 @@ class WorkoutSummary {
   final int unfinished;
 }
 
+/// 某个动作在一次训练里做了什么（只有已完成的组）。
+class ExerciseSession {
+  const ExerciseSession(this.workout, this.sets);
+  final Workout workout;
+  final List<WorkoutSet> sets;
+}
+
+/// 修改历史训练时的一组。[id] 为空表示新加的组。
+class SetEdit {
+  const SetEdit({this.id, required this.kind, required this.completed, this.weightKg, this.reps, this.durationSec});
+  final String? id;
+  final String kind;
+  final bool completed;
+  final double? weightKg;
+  final int? reps;
+  final int? durationSec;
+}
+
 class WorkoutRepository {
   WorkoutRepository(
     this._db, {
@@ -329,6 +347,13 @@ class WorkoutRepository {
 
   /// 删掉一个动作和它的组。返回一起删掉的组 id，给 [restoreExercise] 撤销用。
   Future<List<String>> removeExercise(String workoutExerciseId) async {
+    final setIds = await _markExerciseDeleted(workoutExerciseId);
+    await _claim();
+    return setIds;
+  }
+
+  /// 只标记删除，不动「哪台设备在练」：改历史训练时也用它。
+  Future<List<String>> _markExerciseDeleted(String workoutExerciseId) async {
     final t = _now();
     return _db.transaction(() async {
       final setIds = await (_db.selectOnly(_db.workoutSets)
@@ -341,7 +366,6 @@ class WorkoutRepository {
           .write(WorkoutSetsCompanion(deletedAt: Value(t), updatedAt: Value(t), dirty: const Value(true)));
       await (_db.update(_db.workoutExercises)..where((e) => e.id.equals(workoutExerciseId))).write(
           WorkoutExercisesCompanion(deletedAt: Value(t), updatedAt: Value(t), dirty: const Value(true)));
-      await _claim();
       return setIds;
     });
   }
@@ -421,10 +445,14 @@ class WorkoutRepository {
   }
 
   Future<void> removeSet(String setId) async {
+    await _markSetDeleted(setId);
+    await _claim();
+  }
+
+  Future<void> _markSetDeleted(String setId) async {
     final t = _now();
     await (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
         WorkoutSetsCompanion(deletedAt: Value(t), updatedAt: Value(t), dirty: const Value(true)));
-    await _claim();
   }
 
   /// 撤销 [removeSet]。
@@ -466,6 +494,100 @@ class WorkoutRepository {
     final latest = all.map((e) => e.workout).reduce((a, b) => a.startedAt.isAfter(b.startedAt) ? a : b);
     return all.where((e) => e.workout.id == latest.id).map((e) => e.set).toList()
       ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
+  }
+
+  /// 某个动作每次训练的已完成组，从旧到新。只查这一个动作，不会把全部训练都读一遍。
+  Future<List<ExerciseSession>> exerciseSessions(String exerciseId) async {
+    final byWorkout = <String, ExerciseSession>{};
+    for (final e in await _completedHistory(exerciseId)) {
+      byWorkout.putIfAbsent(e.workout.id, () => ExerciseSession(e.workout, [])).sets.add(e.set);
+    }
+    for (final s in byWorkout.values) {
+      s.sets.sort((a, b) => a.setIndex.compareTo(b.setIndex));
+    }
+    return byWorkout.values.toList()..sort((a, b) => a.workout.startedAt.compareTo(b.workout.startedAt));
+  }
+
+  /// 上一次同样的训练：优先找同一个模板的，没有模板就找同名的。没有可比的返回 null。
+  Future<WorkoutView?> previousSimilar(String workoutId) async {
+    final w = await (_db.select(_db.workouts)..where((t) => t.id.equals(workoutId) & t.deletedAt.isNull())).getSingleOrNull();
+    if (w == null) return null;
+    final tid = w.sourceTemplateId;
+    final name = w.name;
+    if (tid == null && name == null) return null;
+    final rows = await (_db.select(_db.workouts)
+          ..where((t) =>
+              t.userId.equals(_userId()) &
+              t.deletedAt.isNull() &
+              t.endedAt.isNotNull() &
+              t.id.equals(workoutId).not() &
+              t.startedAt.isSmallerThanValue(w.startedAt) &
+              (tid != null ? t.sourceTemplateId.equals(tid) : t.name.equals(name!)))
+          ..orderBy([(t) => OrderingTerm.desc(t.startedAt)])
+          ..limit(5))
+        .get();
+    for (final r in rows) {
+      final v = await loadWorkout(r.id);
+      if (v != null && v.hasCompleted) return v;
+    }
+    return null;
+  }
+
+  /// 修改一次已经结束的训练。[blocks] 是改完之后还留着的动作和组；没列出来的动作、组会被删掉。
+  /// 日期和时长不变，改完会照常同步到云端。
+  Future<void> saveHistoryEdit(String workoutId, Map<String, List<SetEdit>> blocks) async {
+    final view = await loadWorkout(workoutId);
+    if (view == null || view.workout.endedAt == null) return;
+    final t = _now();
+    await _db.transaction(() async {
+      for (final b in view.exercises) {
+        final edits = blocks[b.exercise.id];
+        if (edits == null || edits.isEmpty) {
+          await _markExerciseDeleted(b.exercise.id);
+          continue;
+        }
+        final kept = {for (final e in edits) ?e.id};
+        for (final old in b.sets) {
+          if (!kept.contains(old.id)) await _markSetDeleted(old.id);
+        }
+        final before = {for (final s in b.sets) s.id: s};
+        var index = b.sets.isEmpty ? 0 : b.sets.last.setIndex + 1;
+        for (final e in edits) {
+          final old = before[e.id];
+          if (old == null) {
+            await _db.into(_db.workoutSets).insert(WorkoutSetsCompanion.insert(
+                  id: _uuid.v4(),
+                  createdAt: t,
+                  updatedAt: t,
+                  userId: _userId(),
+                  workoutExerciseId: b.exercise.id,
+                  setIndex: index++,
+                  kind: Value(e.kind),
+                  weightKg: Value(e.weightKg),
+                  reps: Value(e.reps),
+                  durationSec: Value(e.durationSec),
+                  completed: Value(e.completed),
+                  completedAt: Value(e.completed ? view.workout.endedAt : null),
+                ));
+          } else if (old.kind != e.kind ||
+              old.weightKg != e.weightKg ||
+              old.reps != e.reps ||
+              old.durationSec != e.durationSec ||
+              old.completed != e.completed) {
+            await (_db.update(_db.workoutSets)..where((s) => s.id.equals(old.id))).write(WorkoutSetsCompanion(
+              kind: Value(e.kind),
+              weightKg: Value(e.weightKg),
+              reps: Value(e.reps),
+              durationSec: Value(e.durationSec),
+              completed: Value(e.completed),
+              completedAt: Value(e.completed ? (old.completedAt ?? view.workout.endedAt) : null),
+              updatedAt: Value(t),
+              dirty: const Value(true),
+            ));
+          }
+        }
+      }
+    });
   }
 
   /// 该动作的历史最佳（不含 [excludeWorkoutId] 这次训练）。

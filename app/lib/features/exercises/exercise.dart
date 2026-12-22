@@ -83,7 +83,7 @@ enum ExerciseRegion {
 enum WorkoutSection {
   warmup('warmup', '热身'),
   main('main', '正式训练'),
-  cooldown('cooldown', '放松');
+  cooldown('cooldown', '拉伸放松');
 
   const WorkoutSection(this.key, this.label);
   final String key;

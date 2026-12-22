@@ -229,9 +229,9 @@ void main() {
     await tester.tap(find.text('按时间'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('每组时间'), findsOneWidget);
+    expect(find.text('每组时长'), findsOneWidget);
     expect(find.text('每组次数'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('每组时间 增加'));
+    await tester.tap(find.bySemanticsLabel('每组时长 增加'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加动作'));
     await tester.pumpAndSettle();

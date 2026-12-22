@@ -154,7 +154,13 @@ class _BarAction extends StatelessWidget {
               children: [
                 Icon(icon, size: 22, color: color),
                 const SizedBox(height: 4),
-                Text(label, style: AppText.caption.copyWith(color: color, fontWeight: highlighted ? FontWeight.w700 : FontWeight.w500, height: 1.2)),
+                // 系统字体调大时缩回一行，不折行
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, style: AppText.caption.copyWith(color: color, fontWeight: highlighted ? FontWeight.w700 : FontWeight.w500, height: 1.2)),
+                  ),
+                ),
               ],
             ),
           ),
@@ -174,7 +180,7 @@ class _Header extends StatelessWidget {
     final c = context.colors;
     return ProgramCover(
       program: program,
-      height: 248,
+      height: scaledForText(context, 248),
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.cardPadding),
         child: Column(

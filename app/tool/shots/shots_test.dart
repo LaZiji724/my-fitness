@@ -3,7 +3,7 @@
 // 用法（在 app/ 目录下）：
 //   flutter test tool/shots/shots_test.dart --dart-define=SHOTS_OUT=/tmp/shots
 // 只截某几页：再加 --dart-define=SHOTS_ONLY=today,workout
-// ignore_for_file: avoid_print
+// ignore_for_file: avoid_print, invalid_use_of_visible_for_testing_member
 
 import 'dart:convert';
 import 'dart:io';
@@ -42,6 +42,7 @@ import 'package:my_fitness/features/plan/plan_repository.dart';
 import 'package:my_fitness/features/plan/today_overrides.dart';
 import 'package:my_fitness/features/profile/profile_page.dart';
 import 'package:my_fitness/features/stats/body_repository.dart';
+import 'package:my_fitness/features/stats/stats_math.dart' show StatRange;
 import 'package:my_fitness/features/stats/stats_page.dart';
 import 'package:my_fitness/features/stats/stats_providers.dart';
 import 'package:my_fitness/features/sync/sync_providers.dart';
@@ -54,11 +55,19 @@ import 'package:my_fitness/features/workout/workout_math.dart';
 import 'package:my_fitness/features/workout/workout_page.dart';
 import 'package:my_fitness/features/workout/workout_pick_page.dart';
 import 'package:my_fitness/features/workout/workout_providers.dart';
+import 'package:my_fitness/features/workout/workout_record_page.dart';
 import 'package:my_fitness/features/workout/workout_repository.dart';
 import 'package:my_fitness/features/workout/workout_summary_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _out = String.fromEnvironment('SHOTS_OUT', defaultValue: 'build/shots');
 const _only = String.fromEnvironment('SHOTS_ONLY');
+
+/// 换屏幕宽高、系统字体大小再截一遍，溢出会直接报错：
+/// --dart-define=SHOTS_W=360 --dart-define=SHOTS_H=640 --dart-define=SHOTS_TEXT=1.6
+const _w = int.fromEnvironment('SHOTS_W', defaultValue: 393);
+const _h = int.fromEnvironment('SHOTS_H', defaultValue: 852);
+const _text = String.fromEnvironment('SHOTS_TEXT', defaultValue: '1');
 
 class _IdleSync extends SyncController {
   @override
@@ -91,13 +100,16 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  SharedPreferences.setMockInitialValues({});
   final all = _loadSeed();
   Exercise ex(String name) => all.firstWhere((e) => e.nameZh == name);
 
   testWidgets('截图', (tester) async {
     await tester.runAsync(_loadFonts);
     debugDisableShadows = false; // 截图里要看到真实的阴影
-    tester.view.physicalSize = const Size(393 * 2, 852 * 2);
+    tester.view.physicalSize = const Size(_w * 2, _h * 2);
+    tester.platformDispatcher.textScaleFactorTestValue = double.parse(_text);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     tester.view.devicePixelRatio = 2;
     tester.view.padding = const FakeViewPadding(top: 47 * 2, bottom: 34 * 2);
     addTearDown(tester.view.reset);
@@ -221,6 +233,7 @@ void main() {
             GoRoute(path: ':slug', builder: (_, s) => WorkoutPickDetailPage(slug: s.pathParameters['slug']!)),
           ],
         ),
+        GoRoute(path: '/workout/record/:id', builder: (_, s) => WorkoutRecordPage(workoutId: s.pathParameters['id']!)),
         GoRoute(path: '/workout/summary', builder: (_, _) => WorkoutSummaryPage(summary: summary!)),
         StatefulShellRoute.indexedStack(
           builder: (_, _, shell) => AppShell(shell: shell),
@@ -375,6 +388,17 @@ void main() {
       router.go('/plan?tab=exercises');
       router.push('/exercise/${ex('杠铃卧推').slug}');
     });
+    await step('exercise_history', () async {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -330));
+    });
+    final lastWorkout = (await tester.runAsync(() => (db.select(db.workouts)..where((w) => w.endedAt.isNotNull())).get()))!
+        .reduce((a, b) => a.startedAt.isAfter(b.startedAt) ? a : b);
+    await step('record', () async {
+      router.go('/calendar');
+      router.push('/workout/record/${lastWorkout.id}');
+      await settle();
+      await tester.tap(find.text('添加一组').first);
+    });
     await step('exercise_add', () async {
       router.go('/plan');
       router.push('/template/$push/pick/${ex('哑铃飞鸟').slug}');
@@ -455,6 +479,9 @@ void main() {
       await tester.drag(find.byType(ListView).first, const Offset(0, -330));
     });
     await step('number_pad', () async {
+      // 小屏或大字体时这一格会被底部的操作条挡住，先滚到上面来
+      await Scrollable.ensureVisible(tester.element(find.text('70').first), alignment: 0.2);
+      await tester.pump();
       await tester.tap(find.text('70').first);
     }, dark: false);
     if (want('number_pad')) await closeOverlay();
@@ -492,6 +519,15 @@ void main() {
         ),
         '2.8.0',
       );
+    }, dark: false);
+
+    await step('stats_past', () async {
+      router.go('/stats');
+      container.read(statsViewProvider.notifier).setRange(StatRange.week);
+      container.read(statsViewProvider.notifier).reset(today);
+      container.read(statsViewProvider.notifier).shift(-1);
+      await settle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
     }, dark: false);
 
     debugDisableShadows = true;
