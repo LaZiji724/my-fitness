@@ -48,6 +48,23 @@ String describeSyncError(Object e) {
   if (e is SocketException || e is TimeoutException || e is HttpException) {
     return '网络不可用，联网后会自动重试';
   }
+  if (e is SyncRejectedException) {
+    final what = switch (e.table) {
+      'workout_sets' => '训练里的组',
+      'body_metrics' => '体重',
+      'workouts' || 'workout_exercises' => '训练记录',
+      'templates' || 'template_exercises' => '模板',
+      'plans' || 'plan_days' => '计划',
+      _ => '设置',
+    };
+    final why = switch (e.cause.code) {
+      '23505' => '云端发现重复的数据，App 会自动整理后再试',
+      '23503' => '云端找不到它对应的动作或训练',
+      '42501' => '它们属于另一个账号',
+      _ => '可能是数字填得太大，改正后会自动重传',
+    };
+    return '有 ${e.count} 条数据没传上去（$what）：$why。其余数据已同步';
+  }
   if (e is PostgrestException) {
     if (e.code == '23503') return '云端还没有动作库数据，请先按 README 上传动作库';
     if (e.code == '42501' || e.code == 'PGRST301' || e.code == '401') return '登录已失效，请退出后重新登录';

@@ -303,7 +303,11 @@ class FriendWorkout {
         durationMin: (j['duration_min'] as num?)?.toInt(),
         setCount: (j['set_count'] as num?)?.toInt(),
         volumeKg: (j['volume_kg'] as num?)?.toDouble(),
-        exercises: (j['exercises'] as List?)?.map((e) => FriendExercise.fromJson((e as Map).cast<String, dynamic>())).toList(),
+        // 对方没做的动作也会留在训练里，但一组都没完成，不列出来（没公开具体运动量时 sets 为 null，分辨不了）
+        exercises: (j['exercises'] as List?)
+            ?.map((e) => FriendExercise.fromJson((e as Map).cast<String, dynamic>()))
+            .where((e) => e.sets == null || e.sets!.isNotEmpty)
+            .toList(),
       );
 }
 

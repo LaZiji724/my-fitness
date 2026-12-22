@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_fitness/core/db/app_database.dart';
 import 'package:my_fitness/core/db/database_provider.dart';
 import 'package:my_fitness/features/auth/auth_providers.dart';
+import 'package:my_fitness/features/plan/plan_providers.dart';
 import 'package:my_fitness/features/stats/body_repository.dart';
 import 'package:my_fitness/features/stats/stats_math.dart';
 
@@ -33,7 +34,13 @@ class StatsView {
 
 class StatsViewNotifier extends Notifier<StatsView> {
   @override
-  StatsView build() => StatsView(range: StatRange.week, anchor: DateTime.now());
+  StatsView build() {
+    // 日期变了：原来看的是「本周 / 本月 / 今年」的话，跟到新的一周 / 月 / 年
+    ref.listen(todayProvider, (prev, today) {
+      if (prev != null && windowFor(state.range, prev) == state.window) state = state.copyWith(anchor: today);
+    });
+    return StatsView(range: StatRange.week, anchor: ref.read(todayProvider));
+  }
 
   void setRange(StatRange r) => state = state.copyWith(range: r);
 

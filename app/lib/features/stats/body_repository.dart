@@ -31,7 +31,11 @@ class BodyRepository {
         ..orderBy([(m) => OrderingTerm.asc(m.date)]))
       .get();
 
+  /// 云端能存的最大体重
+  static const double maxWeightKg = 999.99;
+
   Future<void> setWeight(DateTime day, double kg) async {
+    if (kg > maxWeightKg) kg = maxWeightKg;
     final t = _now();
     final key = WorkoutRepository.dateKey(day);
     final existing = await (_db.select(_db.bodyMetrics)

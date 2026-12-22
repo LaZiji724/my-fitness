@@ -70,7 +70,7 @@ void main() {
       expect(v.exercises.single.exercise.restSec, 150);
     });
 
-    test('按模板开始：有上次记录时借用重量，但组数以模板为准', () async {
+    test('按模板开始：有上次记录时借用重量，组数和次数以模板为准', () async {
       final h = await workouts.startWorkout();
       final he = await workouts.addExercise(h.id, 'ex-bench', defaultSets: 0);
       final s = await workouts.addSet(he);
@@ -84,8 +84,8 @@ void main() {
       final sets = (await workouts.loadWorkout(w.id))!.exercises.single.sets;
       expect(sets, hasLength(3));
       expect(sets.first.weightKg, 70);
-      expect(sets.first.reps, 5);
-      expect(sets.last.weightKg, isNull);
+      expect(sets.map((s) => s.reps), [8, 8, 8]); // 模板写的 8 次，不会被上次的 5 次盖掉
+      expect(sets.last.weightKg, 70); // 上次只做了 1 组，后面的组也沿用这个重量
     });
 
     test('已有进行中的训练时，按模板开始返回它而不是新建', () async {

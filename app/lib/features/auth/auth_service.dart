@@ -1,3 +1,4 @@
+import 'dart:async' show TimeoutException;
 import 'dart:io' show SocketException;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -48,15 +49,46 @@ class AuthService {
     }
   }
 
+  /// 改昵称：资料表（好友看的是它）和登录信息（本机立刻刷新用的是它）都要写。
+  Future<void> updateDisplayName(String displayName) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) throw const AuthException('未登录');
+    final name = displayName.trim();
+    await _client.from('profiles').update({'display_name': name}).eq('id', uid);
+    await _client.auth.updateUser(UserAttributes(data: {'display_name': name}));
+  }
+
+  /// 改密码。登录着就能直接改；云端要求再确认一次身份时抛出 [CurrentPasswordRequired]，
+  /// 带上 [currentPassword] 再来一次。
+  Future<void> changePassword(String newPassword, {String? currentPassword}) async {
+    if (currentPassword != null) {
+      final email = _client.auth.currentUser?.email;
+      if (email == null) throw const AuthException('未登录');
+      await _client.auth.signInWithPassword(email: email, password: currentPassword);
+    }
+    try {
+      await _client.auth.updateUser(UserAttributes(password: newPassword, currentPassword: currentPassword));
+    } on AuthException catch (e) {
+      final code = e.code ?? '';
+      if (currentPassword == null && (code == 'reauthentication_needed' || code.startsWith('current_password'))) {
+        throw const CurrentPasswordRequired();
+      }
+      rethrow;
+    }
+  }
+
   Future<void> signOut() => _client.auth.signOut();
 
   /// 把各种错误翻译成给用户看的中文提示。
   static String messageFor(Object error) {
     if (error is AuthSetupException) return error.message;
-    if (error is SocketException || error is AuthRetryableFetchException) {
+    if (error is CurrentPasswordRequired) return '为了安全，请再输入一次旧密码';
+    if (error is TimeoutException || error is SocketException || error is AuthRetryableFetchException) {
       return '网络不可用，请检查网络后重试';
     }
     if (error is AuthApiException) {
+      if (error.code == 'same_password') return '新密码不能和旧密码一样';
+      if (error.code == 'weak_password') return '这个密码太容易被猜到，换一个复杂点的';
       final m = error.message.toLowerCase();
       if (m.contains('invalid login')) return '用户名或密码错误';
       if (m.contains('already registered') ||
@@ -78,4 +110,9 @@ class AuthSetupException implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+/// 云端要求先确认旧密码才能改密码。
+class CurrentPasswordRequired implements Exception {
+  const CurrentPasswordRequired();
 }

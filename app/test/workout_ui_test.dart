@@ -84,6 +84,41 @@ void main() {
     expect(find.text('先填重量和次数'), findsOneWidget);
   });
 
+  testWidgets('删除动作、删除一组后可以撤销', (tester) async {
+    final w = await repo.startWorkout();
+    await repo.addExercise(w.id, bench.id, defaultSets: 2);
+    await tester.pumpWidget(host(const WorkoutPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('第 1 组选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除这一组'));
+    await tester.pumpAndSettle();
+    expect((await repo.loadWorkout(w.id))!.exercises.single.sets, hasLength(1));
+    expect(find.text('已删除第 1 组'), findsOneWidget);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect((await repo.loadWorkout(w.id))!.exercises.single.sets, hasLength(2));
+
+    await tester.tap(find.byTooltip('动作选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除这个动作'));
+    await tester.pumpAndSettle();
+    expect((await repo.loadWorkout(w.id))!.exercises, isEmpty);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect((await repo.loadWorkout(w.id))!.exercises.single.sets, hasLength(2));
+
+    // 不点的话几秒后自己消失
+    await tester.tap(find.byTooltip('动作选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除这个动作'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(find.text('撤销'), findsNothing);
+  });
+
   testWidgets('训练中点动作卡片的图片和名字：进入动作详情页看大图，返回后训练还在', (tester) async {
     final w = await repo.startWorkout();
     await repo.addExercise(w.id, bench.id);
